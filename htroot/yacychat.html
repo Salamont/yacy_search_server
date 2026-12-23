@@ -3506,8 +3506,14 @@
 
     async function loadSessions() {
         try {
-            const list = await sessionCall('GET', '?limit=200');
-            state.sessions = Array.isArray(list.sessions) ? list.sessions : [];
+            const sessions = [];
+            for (let total = 1; sessions.length < total;) {
+                const list = await sessionCall('GET', `?limit=200&offset=${sessions.length}`);
+                if (!list.sessions?.length) break;
+                sessions.push(...list.sessions);
+                total = list.total;
+            }
+            state.sessions = sessions;
             setSessionsStatus(state.sessions.length ? '' : CHAT_TEXT.noSessions);
             const current = state.session && state.sessions.find(entry => entry.id === state.session.id);
             if (current) state.session = current;

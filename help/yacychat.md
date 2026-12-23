@@ -66,6 +66,21 @@ GET /yacychat.html?userInput=...&searchButton=...&addFileButton=...&fileInput=..
 
 Expect rendered search or content output: result lists, snippets, previews, redirects, widgets, or fragments. If output is empty, check whether the index contains matching documents before changing query syntax.
 
+## Scoutro: saved chats
+
+Signed in, your chats are saved on the server and listed beside the conversation; on a phone the button *Your chats* opens the
+list. Your first question starts a chat and names it. *New chat* starts another one, the pencil renames a chat, the bin deletes it
+with all questions, answers and attachments after a confirmation; there is no undo. A chat stays in the collection it was
+started with. "Reuse from here" takes a question back into the input field and deletes it and everything after it; "Delete this
+turn" deletes one question with its answer. If you leave the page while an answer is written, it is finished and saved.
+
+Other accounts, also administrators, do not see your chats on any page. Whoever signs in with the administrator access without an account shares one
+list. *Download chat* saves the open chat as a file, *Upload chat* adds such a file as a new chat. A conversation that an
+earlier version kept in the browser is offered for import. Without signing in, a released chat keeps the
+conversation only in the browser, as before.
+
+Programs use the same sessions over HTTP with an agent token: `docs/SCOUTRO_CHAT_SESSIONS.md`.
+
 ## Scoutro: prompt and errors
 
 The server puts its own base system prompt with the security rules first; the

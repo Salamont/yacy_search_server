@@ -73,6 +73,13 @@ Page backend: `source/net/yacy/htroot/ScoutroAgents_p.java` (logic in `source/ne
 
 Agents themselves never use this page. They authenticate on `/scoutro/api/agent/v1/*` with `Authorization: Bearer sca_...` and discover their rights with `GET /scoutro/api/agent/v1/capabilities`. The UI route of this page is `config.agents` (`/scoutro/api/v1/ui/routes/config.agents`).
 
+## Chat grant
+
+`chat.use` ("Chat with sessions") lets an external agent, for example a portal, ask questions in own chat sessions over
+`/scoutro/api/agent/v1/chat/sessions`, each limited to one of its collections. It uses the chat model of this instance and is in no
+preset. Facts of the knowledge graph are used only with `kg.read`. Sessions unused for 30 days are deleted; revoking the agent
+deletes all of them. Details: `docs/SCOUTRO_CHAT_SESSIONS.md`.
+
 ## Knowledge graph grants
 
 `kg.read` (entities, facts, relations, evidence, sources) and `kg.export`
