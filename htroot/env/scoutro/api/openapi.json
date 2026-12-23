@@ -6143,6 +6143,167 @@
         "x-scoutro-agent-grants": []
       }
     },
+    "/agent/v1/mcp": {
+      "post": {
+        "operationId": "agent.mcp",
+        "summary": "MCP over Streamable HTTP",
+        "description": "Model Context Protocol endpoint for MCP clients: one JSON-RPC message per POST, always answered as one JSON document; no sessions and no event stream (GET and DELETE answer 405). Revision 2026-07-28 (version and capabilities in params._meta) and, opened with initialize, 2025-11-25 and 2025-06-18. The tools are the read-only GET actions of actions.json that this agent's grants cover. A tool call is authorized, scoped, counted and audited exactly as the agent request it stands for; every other message counts as one request. A refused or failed call is a tool result with isError and the API error as text; protocol errors are JSON-RPC errors. A foreign Origin is refused.",
+        "tags": [
+          "agent"
+        ],
+        "parameters": [
+          {
+            "name": "MCP-Protocol-Version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required from 2026-07-28 on and equal to the version in params._meta."
+          },
+          {
+            "name": "Mcp-Method",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required from 2026-07-28 on and equal to method."
+          },
+          {
+            "name": "Mcp-Name",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required from 2026-07-28 on for tools/call and equal to params.name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpMessage"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Notification accepted; no body."
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter), or 'collection:' or, for callers without the administrator role, '/heuristic' in the query (query_modifier_not_allowed), or a token in the URL (token_in_url).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found; for crawls also every crawl this agent did not start (crawl_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large (max 16 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited (requests per minute of this agent), limit_exceeded:maxParallelCrawls, or too_many_failures (failed authentications from this client).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Scoutro or the agent store is not available yet (a crawl start that cannot be recorded is not started).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": false,
+        "x-scoutro-agent-grants": []
+      }
+    },
     "/agent/v1/search": {
       "get": {
         "operationId": "agent.search",
@@ -33215,6 +33376,55 @@
             "$ref": "#/components/schemas/KgHistoryExportPage"
           }
         ]
+      },
+      "McpMessage": {
+        "type": "object",
+        "required": [
+          "jsonrpc"
+        ],
+        "description": "One JSON-RPC 2.0 message of the Model Context Protocol; no batches.",
+        "properties": {
+          "jsonrpc": {
+            "const": "2.0"
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Absent in a notification."
+          },
+          "method": {
+            "type": "string",
+            "examples": [
+              "server/discover",
+              "initialize",
+              "ping",
+              "tools/list",
+              "tools/call"
+            ]
+          },
+          "params": {
+            "type": "object"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              }
+            }
+          }
+        }
       },
       "SeoCitation": {
         "type": "object",

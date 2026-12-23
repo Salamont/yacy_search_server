@@ -18,10 +18,12 @@ package net.yacy.scoutro.api;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -52,9 +54,16 @@ final class AgentApi {
         final String client;
         final String idempotencyKey;
         final BodySupplier body;
+        /** Transport headers of {@code POST /mcp}; null for every other path. */
+        final AgentMcp.Headers mcp;
 
         Request(final String method, final List<String> path, final Map<String, String> query,
                 final String authorization, final String client, final String idempotencyKey, final BodySupplier body) {
+            this(method, path, query, authorization, client, idempotencyKey, body, null);
+        }
+
+        Request(final String method, final List<String> path, final Map<String, String> query, final String authorization,
+                final String client, final String idempotencyKey, final BodySupplier body, final AgentMcp.Headers mcp) {
             this.method = method;
             this.path = path;
             this.query = query;
@@ -62,6 +71,7 @@ final class AgentApi {
             this.client = client;
             this.idempotencyKey = idempotencyKey;
             this.body = body;
+            this.mcp = mcp;
         }
     }
 
@@ -73,6 +83,7 @@ final class AgentApi {
     /** Result of an agent request. */
     static final class Response {
         final int status;
+        /** Null for an answer without a body (202 to an MCP notification). */
         final JSONObject body;
         final Map<String, String> headers = new LinkedHashMap<>();
 
@@ -113,11 +124,13 @@ final class AgentApi {
         }
     }
 
-    private Response dispatch(final Request original) throws ApiException {
-        Request r = original;
+    private Response dispatch(final Request r) throws ApiException {
         if (r.query.containsKey("access_token") || r.query.containsKey("token")) {
             return error(r, null, null, "-", 400, "token_in_url",
                     "Send the token in the Authorization header, never in the URL.");
+        }
+        if (r.mcp != null && r.mcp.foreignOrigin) {
+            return error(r, null, null, "-", 403, "cross_origin_forbidden", "Cross-origin requests are not allowed.");
         }
         if (this.agents.authorizer.authBlocked(r.client)) {
             return error(r, null, null, "-", 429, "too_many_failures",
@@ -152,8 +165,58 @@ final class AgentApi {
             }
             return resp;
         }
-        final Agent agent = auth2.agent;
-        final TokenRecord token = auth2.token;
+        return r.mcp != null ? mcp(auth2.agent, auth2.token, r) : run(auth2.agent, auth2.token, r);
+    }
+
+    /** MCP: protocol messages count as one request each, a tool call is the agent request it stands for. */
+    private Response mcp(final Agent agent, final TokenRecord token, final Request r) {
+        if (!"POST".equals(r.method)) {
+            // no event stream (GET) and no session to end (DELETE)
+            final Response resp = audited(r, agent, token, "-", new Response(405, new ApiException(405, "method_not_allowed",
+                    "MCP is served as POST only; there is no event stream and no session.").toJson()), "method_not_allowed");
+            resp.headers.put("Allow", "POST");
+            return resp;
+        }
+        return AgentMcp.handle(r, new AgentMcp.Backend() {
+            @Override
+            public Response admit(final int status, final String reason) {
+                final AgentAuthorizer.Decision d = AgentApi.this.agents.authorizer.authorize(agent, token.publicId,
+                        AgentActionRegistry.CAPABILITIES, null);
+                final Response resp = d.allowed ? new Response(status, null)
+                        : new Response(d.status, new ApiException(d.status, d.reason, d.message).toJson());
+                audited(r, agent, token, AgentActionRegistry.CAPABILITIES, resp, d.allowed ? reason : d.reason);
+                return d.allowed ? null : resp;
+            }
+
+            @Override
+            public void connected() throws ApiException {
+                try {
+                    handshake(agent, token);
+                } catch (final AgentException e) {
+                    throw toApi(e);
+                }
+            }
+
+            @Override
+            public Set<String> grants() {
+                final Set<String> out = new HashSet<>();
+                for (final AgentActionRegistry.Action action : usable(agent)) {
+                    out.add(action.id);
+                }
+                return out;
+            }
+
+            @Override
+            public Response run(final List<String> path, final Map<String, String> query) {
+                return AgentApi.this.run(agent, token, new Request("GET", path, query, r.authorization, r.client, null,
+                        JSONObject::new));
+            }
+        });
+    }
+
+    /** One request of an authenticated agent: route, authorization, execution, audit. */
+    private Response run(final Agent agent, final TokenRecord token, final Request original) {
+        Request r = original;
         final SystemQuestions.Plan question;
         if (r.path.equals(java.util.Arrays.asList("system", "questions"))) {
             if (!"GET".equals(r.method)) return audited(r, agent, token, "-", new Response(405,
@@ -328,23 +391,37 @@ final class AgentApi {
         }
     }
 
-    private JSONObject capabilities(final Call call) throws AgentException {
-        final Agent a = call.agent;
-        final JSONArray actions = new JSONArray();
+    /** The granted actions this agent can actually use. */
+    private static List<AgentActionRegistry.Action> usable(final Agent a) {
+        final List<AgentActionRegistry.Action> out = new ArrayList<>();
         for (final AgentActionRegistry.Action action : AgentActionRegistry.all()) {
-            if (!a.actions.contains(action.id) || !action.kinds.contains(a.kind)) {
-                continue; // list only what this agent can actually use
+            if (a.actions.contains(action.id) && action.kinds.contains(a.kind)) {
+                out.add(action);
             }
-            actions.put(Json.obj("name", action.id, "description", action.description, "risk", action.risk.id,
-                    "scoped", action.scoped, "http", Json.obj("method", action.method,
-                            "path", AgentActionRegistry.BASE_PATH + action.path)));
         }
-        final String fingerprint = AgentAuthorizer.fingerprint(a, call.token.publicId);
+        return out;
+    }
+
+    /** Records that the agent has read what it may do (shown as connected). */
+    private String handshake(final Agent a, final TokenRecord token) throws AgentException {
+        final String fingerprint = AgentAuthorizer.fingerprint(a, token.publicId);
         try {
             this.agents.store.recordHandshake(a.id, fingerprint);
         } catch (final java.io.IOException e) {
             throw new AgentException(503, "agent_store_unavailable", "The handshake could not be stored.");
         }
+        return fingerprint;
+    }
+
+    private JSONObject capabilities(final Call call) throws AgentException {
+        final Agent a = call.agent;
+        final JSONArray actions = new JSONArray();
+        for (final AgentActionRegistry.Action action : usable(a)) {
+            actions.put(Json.obj("name", action.id, "description", action.description, "risk", action.risk.id,
+                    "scoped", action.scoped, "http", Json.obj("method", action.method,
+                            "path", AgentActionRegistry.BASE_PATH + action.path)));
+        }
+        final String fingerprint = handshake(a, call.token);
         final JSONArray collections = new JSONArray(a.scope.collections);
         return Json.obj(
                 "agent", Json.obj("id", a.id, "name", a.name, "kind", a.kind.id, "status", a.status.id,

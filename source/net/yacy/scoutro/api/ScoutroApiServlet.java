@@ -129,6 +129,10 @@ public class ScoutroApiServlet extends HttpServlet {
                 segments.add(seg);
             }
         }
+        final String origin = request.getHeader("Origin");
+        final AgentMcp.Headers mcp = segments.size() != 1 || !AgentMcp.PATH.equals(segments.get(0)) ? null
+                : new AgentMcp.Headers(origin != null && !sameOrigin(origin, request), request.getHeader("MCP-Protocol-Version"),
+                        request.getHeader("Mcp-Method"), request.getHeader("Mcp-Name"));
         final AgentApi.Request r = new AgentApi.Request(method, segments, queryParams(request),
                 request.getHeader("Authorization"), RequestHeader.client(request), request.getHeader("Idempotency-Key"),
                 () -> {
@@ -137,10 +141,15 @@ public class ScoutroApiServlet extends HttpServlet {
                     } catch (final IOException e) {
                         throw new ApiException(400, "invalid_body", "The request body could not be read.");
                     }
-                });
+                }, mcp);
         final AgentApi.Response resp = new AgentApi(agents, new ScopedActions(this.actions, agents.store)).handle(r);
         for (final Map.Entry<String, String> h : resp.headers.entrySet()) {
             response.setHeader(h.getKey(), h.getValue());
+        }
+        if (resp.body == null) {
+            response.setStatus(resp.status);
+            response.setContentLength(0);
+            return;
         }
         send(response, resp.status, resp.body);
     }

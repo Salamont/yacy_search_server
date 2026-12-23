@@ -75,14 +75,17 @@ class Adapter:
                     or not ((access.get('grantable') and grant in granted) or (delegates and granted.intersection(delegates)))):
                 continue
             properties, required = {}, []
-            for name, definition in action.get('parameters', {}).items():
+            # The agent operation differs from the administrator's in rights and, for some, in parameters.
+            tool = access.get('tool', {})
+            parameters = tool.get('parameters', action.get('parameters', {}))
+            for name, definition in parameters.items():
                 if definition.get('in') not in ('query', 'path'):
                     continue
                 properties[name] = {k:v for k,v in definition.items() if k not in ('in', 'required')}
                 if definition.get('required'):
                     required.append(name)
             schema = {'type':'object', 'properties':properties, 'required':required, 'additionalProperties':False}
-            tools[action['mcpTool']] = (action, schema)
+            tools[action['mcpTool']] = ({**action, 'description':tool.get('description', action['description']), 'parameters':parameters}, schema)
         return tools
 
     def call(self, name, arguments):

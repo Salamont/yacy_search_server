@@ -11,7 +11,7 @@ forms, historic YaCy form parameters or browser automation.
 ## Architecture
 
 ```text
- agent / OpenCode / scoutroctl / (later) MCP server
+ agent / OpenCode / scoutroctl / MCP client
         │  HTTP + JSON, HTTP Digest (Scoutro/YaCy administrator)
         ▼
  /scoutro/api/*  ScoutroApiServlet          (source/net/yacy/scoutro/api)
@@ -261,6 +261,13 @@ connection over Clustro's MCP endpoint, answers them through this agent path
 with its own token (so the same grant, scope and limits apply) and reports
 results with sources (`complete_run`/`fail_run`). It needs no inbound route.
 Task and result formats, set-up and guarantees: `tools/scoutro/agent/README.md`.
+
+### MCP
+
+`POST /scoutro/api/agent/v1/mcp` serves the read actions of the agent's grant
+to MCP clients (Streamable HTTP, same Bearer token). A tool call is authorized,
+scoped, counted and logged as the agent request it stands for. Set-up, protocol
+versions, status codes and limits: [MCP for agents](SCOUTRO_AGENT_MCP.md).
 
 ### Not part of the agent path
 
