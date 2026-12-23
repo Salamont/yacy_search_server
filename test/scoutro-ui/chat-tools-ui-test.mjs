@@ -12,6 +12,8 @@ const base = process.env.SCOUTRO_URL;
 assert(base && new URL(base).hostname === '127.0.0.1', 'Use chat-tools-live-smoke.py --ui; no production instance');
 let checks = 0;
 function check(condition, message) { assert(condition, message); checks++; }
+// the request of a question: a saved chat of a signed-in caller, or the browser's chat of a guest
+const isQuestion = r => /\/(v1\/chat\/completions|chat\/sessions\/cs_[0-9a-f]{32}\/messages)$/.test(r.url());
 const browser = await chromium.launch({
   ...(process.env.SCOUTRO_CHROMIUM_PATH ? { executablePath: process.env.SCOUTRO_CHROMIUM_PATH } : {}),
   args: ['--no-proxy-server'],
@@ -28,7 +30,7 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     const metas = [];
     page.on('response', async r => {
-      if (r.url() !== base + '/v1/chat/completions') return;
+      if (!isQuestion(r)) return;
       for (const line of (await r.text().catch(() => '')).split('\n')) {
         if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
         try { const e = JSON.parse(line.slice(5)); if (e['scoutro-citations']) metas.push(e); } catch (e) { /* not JSON */ }
@@ -36,7 +38,7 @@ try {
     });
     check((await page.goto(base + '/yacychat.html', { waitUntil: 'networkidle' })).status() === 200, 'chat page' + where);
     await page.locator('#userInput').fill('Welche Stellenanzeigen gibt es zu Java und Machine Learning bei Beratungsunternehmen mit Prozessrobotik?');
-    const reply = page.waitForResponse(r => r.url() === base + '/v1/chat/completions' && r.status() === 200);
+    const reply = page.waitForResponse(r => isQuestion(r) && r.status() === 200);
     await page.locator('#sendButton').click();
     await reply;
     await page.waitForSelector('#chatMessages .chat-citation-warning');

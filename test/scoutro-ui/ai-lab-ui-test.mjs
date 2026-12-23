@@ -11,6 +11,7 @@ assert(base && new URL(base).hostname === '127.0.0.1', 'Disposable loopback fixt
 const browser = await chromium.launch({executablePath:process.env.SCOUTRO_CHROMIUM_PATH, args:['--no-proxy-server']});
 withDigestSignIn(browser); // Digest credentials after the login page (digest-signin.mjs)
 let checks = 0;
+const QUESTION = /\/chat\/sessions\/cs_[0-9a-f]{32}\/messages$/;
 function check(value, label) { assert(value, label); checks++; }
 const TOOLS = ['datetime','date_math','calculator','number_parser','unit_converter','http_json','table_ops','update_plan','self_reflect','chitchat','prompt_to_mermaid','mermaid_to_ascii','search','wikipedia_link_creator','webfetch'];
 const TEXT = {
@@ -110,12 +111,14 @@ try {
     check(await select.inputValue() === '' && await current() === T.all, 'Unknown collection of the link: all collections' + where);
     await page.goto(base + '/yacychat.html?collection=secret');
     check(await select.inputValue() === 'secret' && await current() === 'secret', 'Listed collection of the link chosen' + where);
+    // signed in: the first question creates a saved chat in the chosen collection, then asks in it
     let sent = null;
-    await page.route('**/v1/chat/completions', route => { sent = route.request().postDataJSON(); route.fulfill({status: 503, contentType: 'application/json', body: JSON.stringify({error: {code: 'no_chat_model', message: 'x'}})}); });
+    page.on('request', r => { if (r.method() === 'POST' && r.url() === base + '/scoutro/api/v1/chat/sessions') sent = r.postDataJSON(); });
+    await page.route(QUESTION, route => { route.fulfill({status: 503, contentType: 'application/json', body: JSON.stringify({error: {code: 'no_chat_model', message: 'x'}})}); });
     await page.locator('#userInput').fill('Welche Seiten?');
     await page.locator('#sendButton').click();
     await page.waitForFunction(() => document.querySelectorAll('#chatMessages .chat-turn.system').length > 0);
-    await page.unroute('**/v1/chat/completions');
+    await page.unroute(QUESTION);
     check(sent && sent.collection === 'secret', 'The question is asked in the chosen collection' + where);
     await select.selectOption('');
     check(await current() === T.all && await page.evaluate(() => localStorage.getItem('scoutro.chat.collection')) === null, 'All collections again' + where);
@@ -125,12 +128,12 @@ try {
 
     // errors are explained, never shown raw
     const ask = async (text, reply) => {
-      await page.route('**/v1/chat/completions', reply);
+      await page.route(QUESTION, reply);
       const before = await page.locator('#chatMessages .chat-turn.system').count();
       await page.locator('#userInput').fill(text);
       await page.locator('#sendButton').click();
       await page.waitForFunction(n => document.querySelectorAll('#chatMessages .chat-turn.system').length > n, before);
-      await page.unroute('**/v1/chat/completions');
+      await page.unroute(QUESTION);
       return page.locator('#chatMessages .chat-turn.system').last().innerText();
     };
     let notice = await ask('Frage 1', route => route.fulfill({status: 401, contentType: 'application/json', body: JSON.stringify({error: {code: 'admin_required', message: 'internal admin text'}})}));

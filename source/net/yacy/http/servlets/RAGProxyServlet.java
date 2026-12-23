@@ -209,6 +209,116 @@ public class RAGProxyServlet extends HttpServlet {
                 ConcurrentLog.info("RAGProxy", "runId=" + runId + " event=system-question phase=end status=" + hresponse.getStatus());
                 return;
             }
+        } catch (JSONException e) {
+            ConcurrentLog.warn("RAGProxy", "runId=" + runId + " event=rag-request phase=end result=failure errorClass=" + e.getClass().getName() + " reason=" + LogRedaction.redactMessage(e) + " durationMs=" + elapsed(requestStart));
+            LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_REQUEST, "invalid_request", "The request body is not a valid chat completion request.");
+            return;
+        }
+        try {
+            answer(new Admission(shield, member, shield.privileged || ChatCollections.privileged(client, hrequest)), bodyObject,
+                    new HttpReply(hresponse, out), runId, requestStart);
+        } catch (JSONException e) {
+            if (!hresponse.isCommitted()) {
+                LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_REQUEST, "invalid_request", "The request body is not a valid chat completion request.");
+                return;
+            }
+            throw new IOException(e.getMessage());
+        }
+    }
+
+    /**
+     * What an already admitted chat request may use. It is decided before {@link #answer} from the identity of the
+     * request, never from its body: the AI Shield for /v1/chat/completions, the account or the agent's grant for the
+     * chat sessions (net.yacy.scoutro.chat).
+     */
+    public static final class Admission {
+        public final LLMAccess.Shield shield;
+        /** the collections of a member without the administrator role; null: administrators, local access, guests */
+        public final net.yacy.scoutro.access.Scope member;
+        /** every collection and the tools that read the whole index */
+        public final boolean allCollections;
+        /** knowledge graph facts and tools (a guest's facts have their own setting) */
+        public final boolean graph;
+
+        public Admission(final LLMAccess.Shield shield, final net.yacy.scoutro.access.Scope member, final boolean privileged) {
+            this(shield, member, privileged, shield == LLMAccess.Shield.LOCAL || shield == LLMAccess.Shield.ADMIN || shield == LLMAccess.Shield.ACCOUNT);
+        }
+
+        public Admission(final LLMAccess.Shield shield, final net.yacy.scoutro.access.Scope member, final boolean privileged, final boolean graph) {
+            this.shield = shield;
+            this.member = member;
+            this.allCollections = member != null ? member.isAll() : privileged;
+            this.graph = graph;
+        }
+
+        /** Local, administrator and member access: tools with the scope of the request. */
+        boolean scopedTools() {
+            return this.shield == LLMAccess.Shield.LOCAL || this.shield == LLMAccess.Shield.ADMIN || this.shield == LLMAccess.Shield.ACCOUNT;
+        }
+    }
+
+    /** Where an answer goes: the event stream, a refusal before it, and the finished answer with its sources. */
+    public interface Reply {
+        ServletOutputStream out() throws IOException;
+
+        /** A refusal or an upstream failure; nothing was sent before it. */
+        void fail(int status, String code, String message) throws IOException;
+
+        /** The stream is complete. */
+        void done() throws IOException;
+
+        /**
+         * The complete answer, before the end of the stream.
+         *
+         * @param sources    the numbered sources (scoutro-sources)
+         * @param citations  the citation check (scoutro-citations)
+         * @param searchText the numbered search results the model saw, or null when this question did not search
+         * @return the value of {@code scoutro-session} in the last metadata, or null for none
+         */
+        default JSONObject answered(final String answer, final JSONArray sources, final JSONObject citations, final String searchText) {
+            return null;
+        }
+    }
+
+    /** The reply of /v1/chat/completions. */
+    private static final class HttpReply implements Reply {
+        private final HttpServletResponse response;
+        private final ServletOutputStream out;
+
+        HttpReply(final HttpServletResponse response, final ServletOutputStream out) {
+            this.response = response;
+            this.out = out;
+        }
+
+        @Override
+        public ServletOutputStream out() {
+            return this.out;
+        }
+
+        @Override
+        public void fail(final int status, final String code, final String message) throws IOException {
+            LLMAccess.error(this.response, status, code, message);
+        }
+
+        @Override
+        public void done() throws IOException {
+            this.response.setStatus(HttpServletResponse.SC_OK);
+            this.out.close(); // close this here to end transmission
+        }
+    }
+
+    /**
+     * Answers the last user message of a chat completion request: scope, search, knowledge graph, model and tools, citation
+     * check. The one answer flow of /v1/chat/completions and of the chat sessions; the caller has admitted the request.
+     *
+     * @throws JSONException the body is not a chat completion request
+     */
+    public static void answer(final Admission admission, final JSONObject bodyObject, final Reply reply, final String runId,
+            final long requestStart) throws IOException, JSONException {
+        final Switchboard sb = Switchboard.getSwitchboard();
+        final LLMAccess.Shield shield = admission.shield;
+        final net.yacy.scoutro.access.Scope member = admission.member;
+        try {
             // get chat functions
             String model = bodyObject.optString("model", LLM.LLMUsage.chat.name());
             //Double temperature = bodyObject.optDouble("temperature", 0.0);
@@ -223,7 +333,7 @@ public class RAGProxyServlet extends HttpServlet {
             LLM.LLMModel llm4tldr = LLM.llmFromUsage(LLM.LLMUsage.tldr, runId, "rag-query-generator");
             if (llm4Chat == null) {
                 ConcurrentLog.warn("RAGProxy", "runId=" + runId + " event=rag-request phase=reject reason=no-chat-model usage=" + usage + " durationMs=" + elapsed(requestStart));
-                LLMAccess.error(hresponse, HttpServletResponse.SC_SERVICE_UNAVAILABLE, LLMAccess.NO_CHAT_MODEL,
+                reply.fail(HttpServletResponse.SC_SERVICE_UNAVAILABLE, LLMAccess.NO_CHAT_MODEL,
                         "No chat model is configured: assign a model to the chat role in LLM Selection.");
                 return;
             }
@@ -235,7 +345,7 @@ public class RAGProxyServlet extends HttpServlet {
             if (requestedCollection != null && requestedCollection != JSONObject.NULL && !String.valueOf(requestedCollection).trim().isEmpty()) {
                 collection = String.valueOf(requestedCollection).trim();
                 if (!RagSettings.COLLECTION.matcher(collection).matches()) {
-                    LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_REQUEST, "invalid_request",
+                    reply.fail(HttpServletResponse.SC_BAD_REQUEST, "invalid_request",
                             "collection must be a collection name (letters, digits, '-' and '_', at most 64 characters).");
                     return;
                 }
@@ -244,13 +354,13 @@ public class RAGProxyServlet extends HttpServlet {
             // the scope a client may choose (package 6.1): local and administrator access every collection, an AI Shield
             // guest only the released ones; the chat page lists exactly these, a name outside them is refused and never echoed
             final String releasedCollections = sb.getConfig(ChatCollections.GUEST_SETTING, "");
-            final boolean allCollections = member != null ? member.isAll() : shield.privileged || ChatCollections.privileged(client, hrequest);
+            final boolean allCollections = admission.allCollections;
             if (member != null && !member.isAll() && collection == null) {
                 // an account never chats with the whole index unless it has all collections: its only one, or a choice
                 if (member.collections().size() == 1) {
                     collection = member.collections().get(0);
                 } else {
-                    LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_REQUEST, "collection_required",
+                    reply.fail(HttpServletResponse.SC_BAD_REQUEST, "collection_required",
                             "Choose one of your collections for this chat.");
                     return;
                 }
@@ -260,7 +370,7 @@ public class RAGProxyServlet extends HttpServlet {
             if (member != null ? collection != null && !member.allows(collection)
                     : !ChatCollections.permits(allCollections, collection, releasedCollections)) {
                 ConcurrentLog.warn("RAGProxy", "runId=" + runId + " event=rag-request phase=reject reason=collection-not-allowed shield=" + shield + " durationMs=" + elapsed(requestStart));
-                LLMAccess.error(hresponse, HttpServletResponse.SC_FORBIDDEN, LLMAccess.COLLECTION_NOT_ALLOWED,
+                reply.fail(HttpServletResponse.SC_FORBIDDEN, LLMAccess.COLLECTION_NOT_ALLOWED,
                         "This collection is not available for this chat; choose one of the listed collections or the whole index.");
                 return;
             }
@@ -273,8 +383,8 @@ public class RAGProxyServlet extends HttpServlet {
             // tools of this request: their scope is the session's (the collection resolved above, or the whole local index
             // for local and administrator access); nothing of the request body or of a tool call can widen it. Local,
             // administrator and account access only, as for the graph facts; an AI Shield guest keeps the tools it had.
-            final ToolContext toolContext = shield == LLMAccess.Shield.LOCAL || shield == LLMAccess.Shield.ADMIN || shield == LLMAccess.Shield.ACCOUNT
-                    ? new ToolContext(collection, true,
+            final ToolContext toolContext = admission.scopedTools()
+                    ? new ToolContext(collection, admission.graph,
                             (concepts, q, c, n) -> RAGAugmentor.searchCandidates(concepts, q, c, n, false, runId), ToolContext.runtimeGraph(),
                             toolResultChars(llm4Chat.llm.num_ctx), runId)
                             .withIndex(new net.yacy.ai.rag.SolrIndex(() -> sb.index.fulltext().getDefaultConnector()))
@@ -359,6 +469,7 @@ public class RAGProxyServlet extends HttpServlet {
 
             // RAG: one retrieval for the LLM context and for the sources shown to the user
             JSONObject initialMetadata = null;
+            String searchText = null; // what the model saw of this question's search
             String directAnswer = null;
             if (fresh) {
                 final long searchStart = System.currentTimeMillis();
@@ -459,7 +570,7 @@ public class RAGProxyServlet extends HttpServlet {
                 final List<RagRetriever.Scored> graphPages = new ArrayList<>();
                 graphPages.addAll(selected);
                 final GraphFacts.Selected graphSelection = focused ? GraphFacts.skipped("focused", scope) : GraphFacts.collect(GraphFacts.runtime(),
-                        shield == LLMAccess.Shield.LOCAL || shield == LLMAccess.Shield.ADMIN || shield == LLMAccess.Shield.ACCOUNT,
+                        admission.graph,
                         shield == LLMAccess.Shield.GUEST,
                         scope, global, graphPages, query, Math.max(0, sourceChars - jobChars - serviceChars));
                 final RagContext.Built built = RagContext.build(selected, query,
@@ -514,6 +625,7 @@ public class RAGProxyServlet extends HttpServlet {
                             : net.yacy.ai.rag.QuestionKind.countOfProviders(question, services, serviceBuilt.sources, toolContext);
                 }
                 if (!contextText.isEmpty()) {
+                    searchText = contextText;
                     // the attachment the chat page keeps for follow-up questions: exactly what the model saw
                     initialMetadata.put("search-filename", "scoutro-sources-" + (scope == null ? "index" : scope) + ".md");
                     initialMetadata.put("search-text-base64", Base64.getEncoder().encodeToString(contextText.getBytes(StandardCharsets.UTF_8)));
@@ -523,6 +635,7 @@ public class RAGProxyServlet extends HttpServlet {
                 initialMetadata.put("scoutro-sources", RagContext.sourcesJson(sources));
             }
             final List<RagContext.Source> answerSources = sources;
+            final String answerSearchText = searchText;
             // pages of tool results are numbered after these sources and join them: one list for the reader and the check
             if (toolContext != null) toolContext.attach(answerSources);
             final ToolCallProtocol.AnswerHook citations = new ToolCallProtocol.AnswerHook(answer -> {
@@ -536,7 +649,11 @@ public class RAGProxyServlet extends HttpServlet {
                         ConcurrentLog.info("RAGProxy", "runId=" + runId + " event=rag-tools phase=end calls=" + toolContext.calls()
                                 + " toolSources=" + toolContext.added() + " toolMs=" + toolContext.spentMillis());
                     }
-                    return meta.put("scoutro-citations", RagCitations.check(answer, all));
+                    final JSONObject check = RagCitations.check(answer, all);
+                    meta.put("scoutro-citations", check);
+                    final JSONObject session = reply.answered(answer, RagContext.sourcesJson(all), check, answerSearchText);
+                    if (session != null) meta.put("scoutro-session", session);
+                    return meta;
                 } catch (final JSONException e) {
                     return null;
                 }
@@ -544,9 +661,8 @@ public class RAGProxyServlet extends HttpServlet {
 
             if (directAnswer != null) {
                 // the server's own answer to a plain count question: the stream a model would have sent, without a model request
-                ToolCallProtocol.answerDirectly(out, llm4Chat.model, directAnswer, initialMetadata, runId, citations);
-                hresponse.setStatus(HttpServletResponse.SC_OK);
-                out.close();
+                ToolCallProtocol.answerDirectly(reply.out(), llm4Chat.model, directAnswer, initialMetadata, runId, citations);
+                reply.done();
                 ConcurrentLog.info("RAGProxy", "runId=" + runId + " event=rag-request phase=end result=success status=200 answeredBy=server modelCalls=0"
                         + " answerChars=" + directAnswer.length() + " durationMs=" + elapsed(requestStart));
                 return;
@@ -554,34 +670,29 @@ public class RAGProxyServlet extends HttpServlet {
             // ToolCallProtocol owns request preparation, initial stream handling and follow-up tool rounds.
             final int status;
             try {
-                status = ToolCallProtocol.proxyToolLifecycle(out, llm4Chat, bodyObject, messages, initialMetadata, runId, citations);
+                status = ToolCallProtocol.proxyToolLifecycle(reply.out(), llm4Chat, bodyObject, messages, initialMetadata, runId, citations);
             } catch (final ToolCallProtocol.UpstreamUnavailable e) {
                 ConcurrentLog.warn("RAGProxy", "runId=" + runId + " event=rag-request phase=end result=llm-unreachable reason=" + LogRedaction.redactMessage(e) + " durationMs=" + elapsed(requestStart));
-                LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_GATEWAY, LLMAccess.LLM_UNREACHABLE,
+                reply.fail(HttpServletResponse.SC_BAD_GATEWAY, LLMAccess.LLM_UNREACHABLE,
                         "The LLM endpoint is not reachable from the Scoutro server: check the hoststub in LLM Selection.");
                 return;
             }
             if (status != HttpServletResponse.SC_OK) {
                 ConcurrentLog.warn("RAGProxy", "runId=" + runId + " event=rag-request phase=end result=llm-error status=" + status + " durationMs=" + elapsed(requestStart));
                 if (status == HttpServletResponse.SC_UNAUTHORIZED || status == HttpServletResponse.SC_FORBIDDEN) {
-                    LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_GATEWAY, LLMAccess.LLM_AUTH_FAILED,
+                    reply.fail(HttpServletResponse.SC_BAD_GATEWAY, LLMAccess.LLM_AUTH_FAILED,
                             "The LLM endpoint rejected the credentials (HTTP " + status + "): check the API key in LLM Selection.");
                 } else {
-                    LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_GATEWAY, LLMAccess.LLM_ERROR,
+                    reply.fail(HttpServletResponse.SC_BAD_GATEWAY, LLMAccess.LLM_ERROR,
                             "The LLM endpoint answered with HTTP " + status + ".");
                 }
                 return;
             }
-            hresponse.setStatus(status);
-            out.close(); // close this here to end transmission
+            reply.done();
             ConcurrentLog.info("RAGProxy", "runId=" + runId + " event=rag-request phase=end result=success status=" + status + " durationMs=" + elapsed(requestStart));
         } catch (JSONException e) {
             ConcurrentLog.warn("RAGProxy", "runId=" + runId + " event=rag-request phase=end result=failure errorClass=" + e.getClass().getName() + " reason=" + LogRedaction.redactMessage(e) + " durationMs=" + elapsed(requestStart));
-            if (!hresponse.isCommitted()) {
-                LLMAccess.error(hresponse, HttpServletResponse.SC_BAD_REQUEST, "invalid_request", "The request body is not a valid chat completion request.");
-                return;
-            }
-            throw new IOException(e.getMessage());
+            throw e;
         }
     }
 

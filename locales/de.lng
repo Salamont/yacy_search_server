@@ -4862,6 +4862,36 @@ Log in==Anmelden
 #File: yacychat.html
 #---------------------------
 AI search in your Scoutro index. Answers name their sources as [1], [2] … – check important facts on the linked pages.==KI-Suche in Ihrem Scoutro-Index. Antworten nennen ihre Quellen als [1], [2] … – prüfen Sie wichtige Angaben auf den verlinkten Seiten.
+Your chats are saved on this Scoutro server until you delete them. Everyone who signs in with this administrator access sees them; other accounts do not.==Ihre Chats sind auf diesem Scoutro-Server gespeichert, bis Sie sie löschen. Wer sich mit diesem Administratorzugang anmeldet, sieht sie ebenfalls; andere Konten nicht.
+Your chats are saved on this Scoutro server until you delete them. Other accounts do not see them.==Ihre Chats sind auf diesem Scoutro-Server gespeichert, bis Sie sie löschen. Andere Konten sehen sie nicht.
+This browser still holds an earlier conversation that is not saved on the server.==In diesem Browser liegt noch ein früheres Gespräch, das nicht auf dem Server gespeichert ist.
+You are no longer signed in. Sign in again; your saved chats are still there.==Sie sind nicht mehr angemeldet. Melden Sie sich erneut an; Ihre gespeicherten Chats sind weiterhin vorhanden.
+This chat no longer exists. It was deleted, perhaps in another window.==Diesen Chat gibt es nicht mehr. Er wurde gelöscht, vielleicht in einem anderen Fenster.
+This chat has reached its maximum number of questions. Start a new chat.==Dieser Chat hat die Höchstzahl an Fragen erreicht. Beginnen Sie einen neuen Chat.
+The previous question of this chat is still being answered.==Die vorige Frage dieses Chats wird noch beantwortet.
+You have reached the maximum number of saved chats. Delete chats that you no longer need.==Sie haben die Höchstzahl gespeicherter Chats erreicht. Löschen Sie Chats, die Sie nicht mehr brauchen.
+Too many of your questions are being answered at the same time. Wait for one of them.==Zu viele Ihrer Fragen werden gleichzeitig beantwortet. Warten Sie, bis eine davon fertig ist.
+The saved chats cannot be read or written at the moment. Please try again later.==Die gespeicherten Chats können gerade nicht gelesen oder geschrieben werden. Bitte versuchen Sie es später erneut.
+No saved chats yet. Your first question starts one.==Noch keine gespeicherten Chats. Ihre erste Frage beginnt einen.
+The answer was not saved.==Die Antwort wurde nicht gespeichert.
+A chat stays in its collection. Start a new chat to search another one.==Ein Chat bleibt in seiner Collection. Beginnen Sie einen neuen Chat, um eine andere zu durchsuchen.
+collection no longer available, can only be deleted==Collection nicht mehr verfügbar, nur Löschen möglich
+Delete this chat with all questions, answers and attachments? This cannot be undone.==Diesen Chat mit allen Fragen, Antworten und Anhängen löschen? Das lässt sich nicht rückgängig machen.
+The attachment of this question is not in the browser any more. Attach the file again if the question needs it.==Der Anhang dieser Frage ist nicht mehr im Browser. Hängen Sie die Datei erneut an, wenn die Frage sie braucht.
+The file has no answered question.==Die Datei enthält keine beantwortete Frage.
+'answer in progress'=='Antwort läuft'
+'Title of the chat'=='Titel des Chats'
+'Rename chat'=='Chat umbenennen'
+'Delete chat'=='Chat löschen'
+save: 'Save'==save: 'Speichern'
+cancel: 'Cancel'==cancel: 'Abbrechen'
+confirm: 'Delete'==confirm: 'Löschen'
+untitled: 'New chat'==untitled: 'Neuer Chat'
+>New chat<==>Neuer Chat<
+>Your chats<==>Ihre Chats<
+"Your chats"=="Ihre Chats"
+>Add to your chats<==>Zu Ihren Chats hinzufügen<
+>Remove from browser<==>Aus dem Browser entfernen<
 This chat is private. Scoutro keeps no history – only your browser remembers the current conversation.==Dieser Chat ist privat. Scoutro speichert keinen Verlauf – nur Ihr Browser merkt sich das aktuelle Gespräch.
 All collections: the whole index. Choose a collection to search only its pages.==Alle Collections: der ganze Index. Wählen Sie eine Collection, um nur deren Seiten zu durchsuchen.
 >All collections<==>Alle Collections<

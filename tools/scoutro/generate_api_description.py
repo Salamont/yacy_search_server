@@ -1046,6 +1046,7 @@ GRANTS = O([
     ("collections.list", ("read", True, False, ["external", "research_worker"], "GET", "/agent/v1/collections", "collections.list")),
     ("discovery.status", ("admin", False, False, ["external"], "GET", "/agent/v1/discovery/status", "discovery.status")),
     ("search", ("read", True, True, ["external", "research_worker"], "GET", "/agent/v1/search", "search")),
+    ("chat.use", ("write", True, False, ["external"], "POST", "/agent/v1/chat/sessions", "chat.sessions.create")),
     ("seo.read", ("read", True, False, ["external", "research_worker"], "GET", "/agent/v1/seo/hosts", "seo.hosts")),
     ("report.read", ("read", True, False, ["external", "research_worker"], "GET", "/agent/v1/reports/jobs", "report.jobs")),
     ("index.evidence", ("read", True, True, ["external", "research_worker"], "GET", "/agent/v1/index/evidence", "index.evidence")),
@@ -1805,6 +1806,86 @@ paths["/v1/access"] = {"get": op("access.get", "Access mode", _admin_note + " Pr
 paths["/v1/access/audit"] = {"get": op("access.audit", "Audit log of people", _admin_note + " Newest first: sign-ins, account and access changes and every changing Scoutro API call of a person. Never passwords, tokens, document contents or search texts.", ["system"], {**ok("Entries.", "AuditList"), **errs("401", "403")}, params=[
     q("limit", {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "Number of entries."), q("who", {"type": "string"}, "Only entries whose actor or target is this name.")])}
 
+# ---------------------------------------------------------------------------
+# chat sessions, for people and agents (docs/SCOUTRO_CHAT_SESSIONS.md)
+# ---------------------------------------------------------------------------
+_when = {"type": "string", "format": "date-time"}
+schemas["ChatSession"] = {"type": "object", "required": ["id", "title", "collection", "questions", "createdAt", "updatedAt"], "properties": {
+    "id": {"type": "string", "pattern": "^cs_[0-9a-f]{32}$"},
+    "title": {"type": "string", "description": "The given title, else the start of the first question, else empty."},
+    "collection": {"type": ["string", "null"], "description": "The only collection this session searches, fixed at its creation; null: the whole index (people with all collections)."},
+    "questions": {"type": "integer", "description": "Answered questions, at most 200."},
+    "createdAt": _when, "updatedAt": {**_when, "description": "The last answer, else the creation."},
+    "expiresAt": {"type": ["string", "null"], "format": "date-time", "description": "Agents: deleted then unless a question is answered before. null: kept until it is deleted."},
+    "answering": {"type": "boolean", "description": "An answer is being written."},
+    "available": {"type": "boolean", "description": "false: the collection was withdrawn from this identity; the session can only be deleted."}}}
+schemas["ChatSessionList"] = {"type": "object", "required": ["sessions", "total"], "properties": {
+    "sessions": {"type": "array", "items": ref("ChatSession")}, "total": {"type": "integer"}, "limit": {"type": "integer"}, "offset": {"type": "integer"},
+    "max": {"type": "integer", "description": "Sessions this identity may keep."}}}
+schemas["ChatMessage"] = {"type": "object", "required": ["turn", "role", "content", "createdAt"], "properties": {
+    "turn": {"type": "integer", "description": "Number of the question; its answer has the same one."},
+    "role": {"type": "string", "enum": ["user", "assistant"]}, "content": {"type": "string", "description": "Answers are Markdown with [n] for source n."},
+    "createdAt": _when, "search": {"type": "string", "description": "Questions: the search mode."},
+    "attachment": {"type": ["string", "null"], "description": "Questions: file name of the attachment."},
+    "sources": {"type": "array", "description": "Answers: the numbered sources.", "items": {"type": "object", "properties": {
+        "id": {"type": "integer"}, "title": {"type": "string"}, "url": {"type": "string"}, "host": {"type": "string"}}}},
+    "citations": {"type": ["object", "null"], "description": "Answers: the citation check (invalid numbers, unsupported statements, unknown links)."}}}
+schemas["ChatSessionMessages"] = {"allOf": [ref("ChatSession"), {"type": "object", "properties": {
+    "messages": {"type": "array", "items": ref("ChatMessage")},
+    "pending": {"type": ["object", "null"], "description": "The question being answered.", "properties": {"content": {"type": "string"}, "createdAt": _when}}}}]}
+schemas["ChatSessionDeleted"] = {"type": "object", "properties": {"deleted": {"type": "string"}}}
+schemas["ChatAnswer"] = {"type": "object", "required": ["session", "message"], "properties": {"session": ref("ChatSession"), "message": ref("ChatMessage")}}
+_chat_collection = {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "Optional with exactly one collection; required with several and for every agent with the complete index."}
+_chat_title = {"type": "string", "maxLength": 120}
+_chat_search = {"type": "string", "enum": ["local", "no", "auto", "global"], "default": "local", "description": "local: search the session's collection for this question; no: answer from the conversation; auto: search only when a follow-up asks for it; global: also the YaCy network, administrators only."}
+_chat_stream = {"type": "boolean", "default": False, "description": "true: text/event-stream with the chunks of /v1/chat/completions; the last metadata line holds scoutro-session (saved, turn, title)."}
+schemas["AgentChatSessionCreate"] = {"type": "object", "additionalProperties": False, "properties": {"collection": _chat_collection, "title": _chat_title}}
+schemas["ChatSessionCreate"] = {"type": "object", "additionalProperties": False, "properties": {"collection": _chat_collection, "title": _chat_title,
+    "messages": {"type": "array", "description": "An earlier conversation of the browser; answered questions become the session's first ones.", "items": {"type": "object", "properties": {
+        "role": {"type": "string"}, "content": {"type": "string"}, "attachment": ref("ChatAttachment"), "sources": {"type": "array", "items": {"type": "object"}}, "citations": {"type": "object"}}}}}}
+schemas["ChatAttachment"] = {"type": "object", "required": ["dataUrl"], "properties": {"name": {"type": "string", "maxLength": 200},
+    "dataUrl": {"type": "string", "maxLength": 10485760, "description": "PNG, JPEG or a text file as a base64 data URL."}}}
+schemas["ChatSessionRename"] = {"type": "object", "additionalProperties": False, "required": ["title"], "properties": {"title": {**_chat_title, "description": "Empty: the start of the first question again."}}}
+schemas["AgentChatQuestion"] = {"type": "object", "additionalProperties": False, "required": ["content"], "properties": {
+    "content": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "Only the new question; the server adds the conversation."}, "search": _chat_search, "stream": _chat_stream}}
+schemas["ChatQuestion"] = {"type": "object", "additionalProperties": False, "required": ["content"], "properties": {
+    "content": {"type": "string", "minLength": 1, "maxLength": 32000, "description": "Only the new question; the server adds the conversation."}, "search": _chat_search, "stream": _chat_stream,
+    "attachment": ref("ChatAttachment")}}
+_chat_note = " A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found."
+_chat_id = {"name": "id", "in": "path", "required": True, "description": "Session id.", "schema": {"type": "string", "pattern": "^cs_[0-9a-f]{32}$"}}
+_chat_turn = {"name": "turn", "in": "path", "required": True, "description": "Number of the question.", "schema": {"type": "integer", "minimum": 1}}
+_chat_following = q("following", {"type": "boolean", "default": False}, "true: also every question after it.")
+_chat_err = {"409": err("too_many_sessions, session_full (200 questions) or answer_running (the previous question is still being answered)."),
+             "413": err("Request body or attachment too large (people 12 MiB, agents 16 KiB)."),
+             "429": err("ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time)."),
+             "502": err("llm_unreachable, llm_auth_failed or llm_error: no complete answer; nothing was saved."),
+             "503": err("no_chat_model or chat_store_unavailable.")}
+def _chat(path, method, opid, summary, desc, schema, codes, params=None, body=None, code="200", stream=False):
+    responses = ok("Done." if method == "delete" else summary + ".", schema, code)
+    if stream: responses["200"]["content"]["text/event-stream"] = {"schema": {"type": "string"}}
+    def answers(table): return {**responses, **{c: _chat_err.get(c) or table[c] for c in codes}}
+    changing = method != "get"
+    paths.setdefault("/v1/chat" + path, O())[method] = op(opid, summary, desc + _chat_note, ["chat"], answers(E), params=params, body=body, mutating=changing)
+    agent_body = {"ChatSessionCreate": "AgentChatSessionCreate", "ChatQuestion": "AgentChatQuestion"}.get(body, body)
+    paths.setdefault("/agent/v1/chat" + path, O())[method] = aop("agent." + opid, summary + " (own sessions of the agent)",
+        desc + _chat_note + " Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        ["agent", "chat"], answers(EA), params=params, body=agent_body, mutating=changing, grants=["chat.use"])
+_chat("/sessions", "get", "chat.sessions.list", "Own chat sessions", "The latest first.", "ChatSessionList", ["400", "401", "403", "429", "503"],
+      params=[q("collection", {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}, "Only sessions of this collection."),
+              q("limit", {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}, "Sessions per page."), q("offset", {"type": "integer", "minimum": 0, "default": 0}, "Sessions to skip.")])
+_chat("/sessions", "post", "chat.sessions.create", "New chat session", "Its collection is fixed: 400 collection_required without a choice among several, 403 for a foreign one.", "ChatSession",
+      ["400", "401", "403", "409", "413", "415", "429", "503"], body="ChatSessionCreate", code="201")
+_chat("/sessions/{id}", "get", "chat.sessions.get", "Chat session with its messages", "Questions and answers with their sources, the first one first.", "ChatSessionMessages",
+      ["401", "403", "404", "429", "503"], params=[_chat_id])
+_chat("/sessions/{id}", "patch", "chat.sessions.rename", "Rename a chat session", "Changes only the title.", "ChatSession",
+      ["400", "401", "403", "404", "415", "429", "503"], params=[_chat_id], body="ChatSessionRename")
+_chat("/sessions/{id}", "delete", "chat.sessions.delete", "Delete a chat session", "Removes the session with every question, answer and attachment at once; an answer being written is stopped and not saved. No undo.", "ChatSessionDeleted",
+      ["401", "403", "404", "429", "503"], params=[_chat_id])
+_chat("/sessions/{id}/messages", "post", "chat.sessions.ask", "Ask a question in a chat session", "Answers from the session's collection with sources, as one JSON object or as an event stream. Question and answer are saved together when the answer is complete; a client that disconnects finds it in the session later. System questions are for administrators (403 system_forbidden).", "ChatAnswer",
+      ["400", "401", "403", "404", "409", "413", "415", "429", "502", "503"], params=[_chat_id], body="ChatQuestion", stream=True)
+_chat("/sessions/{id}/messages/{turn}", "delete", "chat.sessions.messages.delete", "Delete a question with its answer", "409 answer_running while an answer is written.", "ChatSession",
+      ["400", "401", "403", "404", "409", "429", "503"], params=[_chat_id, _chat_turn, _chat_following])
+
 openapi = O()
 openapi["openapi"] = "3.1.0"
 openapi["info"] = {"title": "Scoutro API", "version": "1.0.0",
@@ -1822,7 +1903,7 @@ def scoutro_permission(path, method):
         return None
     if resource == "search" or (path == "/v1/collections" and method == "get"):
         return "search"
-    if path == "/v1/chat/completions":
+    if resource == "chat":
         return "chat"
     if path == "/v1/index/domains/export":
         return "export"
@@ -1858,7 +1939,7 @@ openapi["components"] = {"schemas": schemas, "securitySchemes": {
                        "description": "Sign-in of people on scoutro-login.html (POST /v1/auth/login). Changing calls need the header X-Scoutro-CSRF. The account's role decides the routes (x-scoutro-permission: search, chat, read, export, collect, admin), its collections the data; administrators may use every route."},
     "agentBearer": {"type": "http", "scheme": "bearer", "bearerFormat": "sca_<publicId>.<secret>",
                     "description": "Agent token issued in Administration > Agents & Access. Only valid on /scoutro/api/agent/v1/*; never an administrator credential."}}}
-openapi["tags"] = [{"name": t} for t in ["system", "search", "index", "crawls", "config", "ui", "agent", "seo", "reports", "discovery", "knowledge"]]
+openapi["tags"] = [{"name": t} for t in ["system", "search", "index", "crawls", "config", "ui", "agent", "seo", "reports", "discovery", "knowledge", "chat"]]
 
 # action catalog derived from the same definitions
 actions = []
@@ -1935,6 +2016,12 @@ for suffix, operation, _, _ in seo_endpoints + report_endpoints:
 for suffix, operation in [("/index/domains", "index.domains"), ("/index/domains/export", "index.domains.export")]:
     mcp[operation] = "scoutro_" + operation.replace(".", "_")
     cli[operation] = "HTTP GET /scoutro/api/v1" + suffix
+# chat sessions: plain HTTP for portals and scripts; the read-only MCP adapter does not offer them
+for path, methods in paths.items():
+    if path.startswith("/v1/chat/sessions"):
+        for method, o in methods.items():
+            mcp[o["operationId"]] = None
+            cli[o["operationId"]] = "HTTP " + method.upper() + " /scoutro/api/agent/v1" + path[3:]
 for path, methods in paths.items():
     if path.startswith("/agent/"):
         continue
@@ -2158,7 +2245,7 @@ actions.extend([{'name': 'discovery.catalog',
   'errors': [400, 401, 403, 404, 409, 428, 503],
   'agent': {'grantable': False}}])
 # agent view of every action: may it be granted, and where does an agent call it
-FAMILIES = {"seo.": "seo.read", "report.": "report.read",  # several admin operations behind one grant
+FAMILIES = {"chat.sessions.": "chat.use", "seo.": "seo.read", "report.": "report.read",  # several admin operations behind one grant
             "kg.entit": "kg.read", "kg.statement": "kg.read", "kg.host.": "kg.read", "kg.source": "kg.read",
             "kg.history": "kg.read", "kg.observation": "kg.read", "kg.compare": "kg.read", "kg.derived": "kg.read", "kg.facets": "kg.read", "kg.services": "kg.read",
             "kg.export": "kg.export", "kg.changes": "kg.export"}  # never plain "kg.": status, control and download stay admin-only
@@ -2168,7 +2255,8 @@ for a in actions:
     a["agent"] = {"grantable": False} if g is None else O(
         grantable=True, risk=g[0], scoped=g[1], presetable=g[2], kinds=g[3],
         presets=[n for n, l in PRESETS.items() if a["name"] in l],
-        http={"method": g[4], "path": a["http"]["path"].replace("/v1/", "/agent/v1/", 1) if family else "/scoutro/api" + g[5]})
+        http={"method": a["http"]["method"] if family else g[4],
+              "path": a["http"]["path"].replace("/v1/", "/agent/v1/", 1) if family else "/scoutro/api" + g[5]})
     if family: a["agent"]["grant"] = family
 for a in actions:
     if a["name"] == "system.questions":

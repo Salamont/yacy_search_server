@@ -137,12 +137,12 @@ public class ScoutroApiServlet extends HttpServlet {
                     } catch (final IOException e) {
                         throw new ApiException(400, "invalid_body", "The request body could not be read.");
                     }
-                });
+                }, () -> eventStream(response));
         final AgentApi.Response resp = new AgentApi(agents, new ScopedActions(this.actions, agents.store)).handle(r);
         for (final Map.Entry<String, String> h : resp.headers.entrySet()) {
             response.setHeader(h.getKey(), h.getValue());
         }
-        send(response, resp.status, resp.body);
+        if (resp.body != null) send(response, resp.status, resp.body); // null: streamed
     }
 
     private JSONObject route(final String method, final String path, final HttpServletRequest request,
@@ -276,6 +276,9 @@ public class ScoutroApiServlet extends HttpServlet {
                 }
                 expect(method, parts, 3, "GET", "POST");
                 return this.actions.collections();
+            case "chat":
+                people.require(Permission.CHAT);
+                return chat(people, method, parts, request, response);
             case "search":
                 people.require(Permission.SEARCH);
                 expect(method, parts, 3, "GET");
@@ -381,6 +384,37 @@ public class ScoutroApiServlet extends HttpServlet {
         throw new ApiException(404, "not_found", "Unknown API path. See /scoutro/api/openapi.json.");
     }
 
+    /** The chat sessions of the signed-in identity (docs/SCOUTRO_CHAT_SESSIONS.md); null: the answer was streamed. */
+    private static JSONObject chat(final PeopleRoutes people, final String method, final String[] parts,
+            final HttpServletRequest request, final HttpServletResponse response) throws ApiException {
+        final List<String> path = java.util.Arrays.asList(parts).subList(3, parts.length);
+        // a question may carry a file, a new session an earlier conversation of the browser
+        final int maxBody = "POST".equals(method) ? ChatSessionApi.MAX_BODY_BYTES : MAX_BODY_BYTES;
+        final ChatSessionApi.Result result = ChatSessionApi.current(ChatSessionApi.Member.of(people.caller())).handle(
+                new ChatSessionApi.Request(method, path, queryParams(request), () -> jsonBody(request, maxBody),
+                        () -> eventStream(response), () -> aiShieldRate(request, people.admin())));
+        response.setStatus(result.status);
+        return result.body;
+    }
+
+    /** The rate limits of the AI Shield, counted together with /v1/chat/completions. */
+    private static void aiShieldRate(final HttpServletRequest request, final boolean admin) throws ApiException {
+        final String client = net.yacy.http.servlets.LLMAccess.client(request).effective();
+        if (net.yacy.http.servlets.RAGProxyServlet.isRateLimited(Switchboard.getSwitchboard(), client, admin)) {
+            throw new ApiException(429, net.yacy.http.servlets.LLMAccess.AI_SHIELD_RATE_LIMITED,
+                    "Blocked by the AI Shield: rate limit reached, please wait and try again.");
+        }
+        net.yacy.http.servlets.RAGProxyServlet.recordAccess(client);
+    }
+
+    /** Begins a streamed answer; a reverse proxy passes it on line by line. */
+    private static OutputStream eventStream(final HttpServletResponse response) throws IOException {
+        response.setStatus(200);
+        response.setContentType("text/event-stream;charset=utf-8");
+        response.setHeader("X-Accel-Buffering", "no");
+        return response.getOutputStream();
+    }
+
     /**
      * The knowledge graph for an account without the administrator role: the reads within its collections
      * (read right), exports and the change feed (also the export right); status, controls, settings,
@@ -457,6 +491,7 @@ public class ScoutroApiServlet extends HttpServlet {
     public void init() throws javax.servlet.ServletException {
         super.init();
         CaptureRuntime.start();
+        net.yacy.scoutro.chat.ChatSessions.start();
         // the collection fit of home pages: the Discovery profiles and the correction state (only read while switched on)
         net.yacy.scoutro.knowledge.sync.CollectionFit.install(ScoutroActions::discoveryProfiles, CollectionFitRecorder.running());
         try {
@@ -474,6 +509,7 @@ public class ScoutroApiServlet extends HttpServlet {
         } catch (final Throwable t) {
             LOG.warn("knowledge graph stop failed: " + t.getClass().getSimpleName());
         }
+        net.yacy.scoutro.chat.ChatSessions.stop();
         CaptureRuntime.stop();
         net.yacy.scoutro.discovery.DiscoveryService.closeCurrent();
         super.destroy();
@@ -553,7 +589,8 @@ public class ScoutroApiServlet extends HttpServlet {
      * Body of a mutating call. Cross-site request forgery protection: browsers
      * cannot send an application/json POST/PATCH to another origin without a CORS
      * preflight (which this API never allows), and a present Origin header must
-     * match the request host.
+     * match the request host. A DELETE, which no form can send, may come without
+     * a body and content type.
      */
     private static JSONObject jsonBody(final HttpServletRequest request) throws ApiException, IOException {
         return jsonBody(request, MAX_BODY_BYTES);
@@ -561,13 +598,16 @@ public class ScoutroApiServlet extends HttpServlet {
 
     private static JSONObject jsonBody(final HttpServletRequest request, final int maxBytes) throws ApiException, IOException {
         final String contentType = request.getContentType() == null ? "" : request.getContentType().toLowerCase(Locale.ROOT);
-        if (!contentType.startsWith("application/json")) {
+        final boolean noBody = contentType.isEmpty() && "DELETE".equalsIgnoreCase(request.getMethod()) && request.getContentLengthLong() <= 0
+                && request.getHeader("Transfer-Encoding") == null;
+        if (!noBody && !contentType.startsWith("application/json")) {
             throw new ApiException(415, "unsupported_media_type", "Send the request body as application/json.");
         }
         final String origin = request.getHeader("Origin");
         if (origin != null && !origin.isEmpty() && !"null".equals(origin) && !sameOrigin(origin, request)) {
             throw new ApiException(403, "cross_origin_forbidden", "Cross-origin requests are not allowed.");
         }
+        if (noBody) return new JSONObject();
         final byte[] body = readLimited(request.getInputStream(), maxBytes);
         final String text = new String(body, StandardCharsets.UTF_8).trim();
         return text.isEmpty() ? new JSONObject() : Json.parseObject(text);

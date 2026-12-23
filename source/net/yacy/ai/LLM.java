@@ -925,6 +925,12 @@ public class LLM {
         final String result = unclosed < 0 ? withoutClosed : withoutClosed.substring(0, unclosed);
         return result.trim();
     }
+
+    /** The answer without the model's reasoning, never null. */
+    public static String answerText(final String content) {
+        final String text = stripThinkBlocks(content);
+        return text == null ? "" : text;
+    }
     
     public String chat(final String model, final String systemPrompt, final String userPrompt, final int max_tokens) throws IOException {
         try {
