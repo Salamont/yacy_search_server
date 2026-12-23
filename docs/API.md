@@ -578,6 +578,8 @@ on the chat's tools being released.
 - One such search runs at a time in the whole instance, because each reads
   the stock of its collection; another one waits up to two seconds, then
   answers `503 search_busy` with `details.retryAfter` (seconds).
+  On an invented stock of 246,207 pages a page took 0.2 to 0.6 s (jobs) and
+  0.1 to 0.3 s (providers).
 - `409 jobs_display_off`: job objects are switched off for the collection.
   Without a running graph the job search answers `409 kg_disabled` or
   `503 kg_unavailable`; the provider search reads the index alone and says so

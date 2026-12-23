@@ -11,6 +11,8 @@ Scoutro is an independent community project based on YaCy (GPL-2.0-or-later).
   date; `index.lookup` also returns `id` and `loadDate`; `GET /kg/sources?url=` (grant `kg.read`).
 - Export by entity type: `GET /kg/business?type=facility|organization|job` (grant `kg.export`), one record per entity with
   contacts, operators, services, main source and evidence.
+- The business view of an entity (`GET /kg/entities/{id}/business`) no longer reads every page of the collection for a caller
+  limited to collections; on a large collection each call took seconds.
 - The three new grants are in no preset; existing agents get none of them. Agents with `kg.read` or `kg.export` can use the
   new routes of these grants. No change to the chat, the stored data or the extraction.
 

@@ -218,9 +218,11 @@ public final class BusinessView {
             for (final Long r : rows.subList(from, Math.min(rows.size(), from + 500))) {
                 in.append(in.length() == 0 ? "" : ",").append(r.longValue());
             }
+            // CROSS JOIN fixes the order (the evidence of these statements, its pages, their collections): left to the planner, a viewer
+            // limited to a collection started from every page of that collection, seconds for each call on a large one
             try (PreparedStatement ps = c.prepareStatement("SELECT e.stmt_rowid, coalesce(e.confidence, CASE e.kind WHEN 1 THEN 0.9 WHEN 2 THEN 0.8"
                     + " WHEN 3 THEN 0.7 ELSE 0.5 END * CASE e.certainty WHEN 2 THEN 0.5 ELSE 1 END), d.doc_id, d.url, dc.coll_id, e.excerpt"
-                    + " FROM kg_evidence e JOIN kg_doc d ON d.doc_rowid = e.doc_rowid JOIN kg_doc_collection dc ON dc.doc_rowid = d.doc_rowid"
+                    + " FROM kg_evidence e CROSS JOIN kg_doc d ON d.doc_rowid = e.doc_rowid CROSS JOIN kg_doc_collection dc ON dc.doc_rowid = d.doc_rowid"
                     + " WHERE e.stmt_rowid IN (" + in + ") AND " + KgReader.visibleDoc(v, "d")
                     + (v.all() ? "" : " AND dc.coll_id IN (" + ids(v) + ")"));
                     ResultSet rs = ps.executeQuery()) {

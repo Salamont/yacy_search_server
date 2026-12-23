@@ -39,7 +39,20 @@ of the agent's own collections, bounded per request and by the agent's rate limi
 **Implemented** as `read/BusinessExport.java` (`BusinessViewTest`), docs/API.md "Export by type". Differences: the
 `identity_review` events are left out, because their free text can name entities of collections the caller does not see;
 `possible_duplicates` stays. A page also ends after 20 000 rows looked at or 1.5 s, far below the read deadline of 5 s.
-Measured on an invented corpus of 2,000 pages (`KgLoadMeasurement`, 131 organisations): the slowest page of 25 took 0.13 s.
+Measured on the invented stock of production size (`SearchScaleFixture`, 246,207 pages; `SearchScaleBench export:…`), pages of 25,
+one after another, every entity once:
+
+| Export | Entities | Pages | Median | 95 % | Slowest | Largest page |
+|---|---|---|---|---|---|---|
+| organisations of `bau-web` | 1,430 | 58 | 0.44 s | 0.52 s | 0.78 s | 1.05 MB |
+| organisations of `stack-web` | 932 | 38 | 0.09 s | 0.70 s | 0.98 s | 1.06 MB |
+| jobs of `stack-web` | 2,291 | 92 | 0.03 s | 0.04 s | 0.13 s | 63 KB |
+| organisations of all collections | 2,730 | 110 | 0.41 s | 0.57 s | 0.64 s | 1.06 MB |
+
+The first run did not finish the organisations of one collection within 150 s: the evidence query of the business view started
+from every page of the viewer's collection. Its order is fixed now (`BusinessView.evidence`), which also speeds up
+`GET /kg/entities/{id}/business` for an agent or account limited to collections. The stock holds no facilities; they take the
+path of the organisations.
 The description below is the analysis it followed.
 
 **Problem.** `/kg/export` pages through all entities, then all statements, then derived rows, with no filter of a type or a
