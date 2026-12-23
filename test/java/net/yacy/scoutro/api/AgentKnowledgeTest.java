@@ -609,4 +609,40 @@ public class AgentKnowledgeTest {
         assertEquals(400, get(a, "kg/export", "cursor", "nonsense").status);
         assertEquals(400, get(a, "kg/export", "unknown", "1").status);
     }
+
+    /** M5 and M6: a source by its address under kg.read, the export by type under kg.export, both within the scope. */
+    @Test
+    public void aSourceIsReadByItsAddressAndTheExportByTypeNeedsTheExportGrant() throws Exception {
+        final String url = "https://www.muster.de/kontakt";
+        final String id = net.yacy.cora.document.encoding.ASCII.String(new net.yacy.cora.document.id.DigestURL(url).hash());
+        publish(this.store, this.publisher, id, url, "kga", ORG_A);
+        final String secret = "https://www.nur-bee.de/kontakt";
+        publish(this.store, this.publisher, net.yacy.cora.document.encoding.ASCII.String(new net.yacy.cora.document.id.DigestURL(secret).hash()),
+                secret, "kgb", ONLY_B);
+        final String read = token(Agent.Kind.EXTERNAL, false, "kg.read");
+        final AgentApi.Response r = get(read, "kg/sources", "url", url);
+        assertEquals(r.body.toString(), 200, r.status);
+        assertEquals("the same answer as by its ID", get(read, "kg/sources/" + id).body.toString(), r.body.toString());
+        assertEquals("the other form of the trailing slash", 200, get(read, "kg/sources", "url", url + "/").status);
+        assertEquals("a page of another collection is unknown", get(read, "kg/sources", "url", "https://www.muster.de/nichts").body.toString(),
+                get(read, "kg/sources", "url", secret).body.toString());
+        assertEquals(404, get(read, "kg/sources", "url", secret).status);
+        assertEquals(400, get(read, "kg/sources").status);
+        assertEquals(400, get(read, "kg/sources", "url", "file:///etc/passwd").status);
+
+        assertEquals("the export by type is no read of kg.read", 403, get(read, "kg/business", "type", "organization").status);
+        final String export = token(Agent.Kind.EXTERNAL, false, "kg.export");
+        final AgentApi.Response page = get(export, "kg/business", "type", "organization");
+        assertEquals(page.body.toString(), 200, page.status);
+        assertEquals("Muster Pflege gGmbH", page.body.getJSONArray("items").getJSONObject(0).getString("name"));
+        assertNothingOfB("the export by type", page.body.toString());
+        assertEquals(403, get(export, "kg/business", "type", "organization", "collection", "kgb").status);
+        for (final String[] bad : new String[][] {{}, {"type", "service"}, {"type", "job", "limit", "26"}, {"type", "job", "cursor", "x"},
+                {"type", "job", "offset", "1"}}) {
+            assertEquals(Arrays.toString(bad), 400, get(export, "kg/business", bad).status);
+        }
+        final AgentApi.Response reset = get(export, "kg/business", "type", "job", "cursor", "0123456789abcdef:1:j0");
+        assertEquals(410, reset.status);
+        assertTrue("restart with the same export: " + reset.body, reset.body.toString().replace("\\", "").contains("/scoutro/api/agent/v1/kg/business"));
+    }
 }

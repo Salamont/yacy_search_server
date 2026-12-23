@@ -26,6 +26,8 @@ instance.
 | `index.status` | `api/status_p` (dbsize, queues, postprocessing) | `GET api/status_p.xml` | admin | no | XML | low | low |
 | `index.lookup` | embedded Solr (`/solr/select`) | `GET solr/select?q=sku:"…"` / `host_s:"…"` | admin (public if `publicSearchpage`) | no | JSON (Solr) | low | low: stable Solr fields `sku`, `host_s` |
 | `index.evidence` | embedded Solr (`/solr/select`) | `GET solr/select?q=host_s:"…" OR host_s:"www.…"&fq=httpstatus_i:200 [AND collection_sxt:"…"]&fl=sku,title,text_t` | admin | no | JSON (Solr) | low | low: stable Solr fields `sku`, `title`, `text_t`, `host_s`, `httpstatus_i`, `collection_sxt` |
+| `index.document` | embedded Solr (`/solr/select`) | `GET solr/select?q=sku:"…"` with `text_t` and the collection filter | admin | no | JSON (Solr) | low | low: stable Solr fields, as `index.evidence` |
+| `jobs.search`, `providers.search` | in-process: the knowledge graph (read leases) and the local index, as the chat's tools | none | admin | no | – | medium: reads the whole stock of a collection, one search at a time | low: Scoutro's own code |
 | `system.status` | `api/status_p`, `api/version` | `GET api/status_p.xml`, `GET api/version.xml` | admin / public | no | XML | low | low |
 | `health` | `api/version` | `GET api/version.xml` | public | no | XML | low | low |
 | `config.get` / `config.set` | YaCy configuration (`Switchboard.getConfig` / `setConfig`, as used by `ConfigPortal_p`) | in-process, **allowlist only** | admin | not needed (JSON API has its own CSRF protection) | – | low | low: two harmless settings |
@@ -62,6 +64,9 @@ Other findings:
 | `index.status` | `GET /scoutro/api/v1/index` | no | admin | `index status` | `scoutro_index_status` |
 | `index.lookup` | `GET /scoutro/api/v1/index/lookup?url=…\|host=…` | no | admin | `index lookup --url/--host` | `scoutro_index_lookup` |
 | `index.evidence` | `GET /scoutro/api/v1/index/evidence?domain=…` | no | admin | `index evidence DOMAIN` | `scoutro_index_evidence` |
+| `index.document` | `GET /scoutro/api/v1/index/document?url=…` | no | admin | `index document URL` | `scoutro_index_document` |
+| `jobs.search` | `GET /scoutro/api/v1/search/jobs?q=…&collection=…` | no | admin | `jobs [SUBJECT] [--employer NAME] --collection NAME` | `scoutro_jobs_search` |
+| `providers.search` | `GET /scoutro/api/v1/search/providers?q=…&place=…&collection=…` | no | admin | `providers SERVICE [--place PLACE] --collection NAME` | `scoutro_providers_search` |
 | `crawl.list` | `GET /scoutro/api/v1/crawls` | no | admin | `crawl list` | `scoutro_crawl_list` |
 | `crawl.start` | `POST /scoutro/api/v1/crawls` | **yes** | admin | `crawl start URL` | `scoutro_crawl_start` |
 | `crawl.status` | `GET /scoutro/api/v1/crawls/{id}` | no | admin | `crawl status ID` | `scoutro_crawl_status` |
@@ -98,6 +103,9 @@ returns those of the calling agent. The list mirrors
 |---|---|---|---|---|---|
 | `search` | `GET /agent/v1/search` | read | yes | research, research_crawl | `search QUERY [--collection C]` |
 | `index.evidence` | `GET /agent/v1/index/evidence` | read | yes | research, research_crawl | `index evidence DOMAIN` |
+| `index.document` | `GET /agent/v1/index/document` | read | yes | – | `index document URL` |
+| `jobs.search` | `GET /agent/v1/search/jobs` | read | yes, exactly one collection per call | – | `jobs [SUBJECT] [--employer NAME] [--collection C]` |
+| `providers.search` | `GET /agent/v1/search/providers` | read | yes, exactly one collection per call | – | `providers SERVICE [--place PLACE] [--collection C]` |
 | `index.lookup` | `GET /agent/v1/index/lookup` | read | yes | research, research_crawl | `index lookup --url/--host` |
 | `index.status` | `GET /agent/v1/index` | read | yes (per collection) | research, research_crawl | `index status` |
 | `crawl.start` | `POST /agent/v1/crawls` | write | yes (+ domains, limits) | research_crawl | `crawl start URL --collection C [--idempotency-key K]` |
@@ -108,7 +116,7 @@ returns those of the calling agent. The list mirrors
 | `system.status` | `GET /agent/v1/system` | admin | **no** | – | `system` |
 | `config.get` / `config.set` | `GET`/`PATCH /agent/v1/config` | admin | **no** | – | `config get`, `config set KEY VALUE` |
 | `kg.read` | `GET /agent/v1/kg/{entities,statements,hosts,sources}/…`, `…/kg/entities/{id}/business`, `…/neighborhood`, `GET /agent/v1/kg/{compare,derived,facets,services}`, `GET /agent/v1/kg/services/providers`, `GET /agent/v1/kg/services/network` | read | yes (evidence of the granted collections only) | – | `kg entities [--industry C] [--category C] [--audience A]`, `kg entity ID`, `kg statements ID`, `kg statement ID`, `kg evidence ID`, `kg host HOST`, `kg source DOC_ID`, `kg business ID`, `kg neighborhood ID [--prices]`, `kg compare CATEGORY`, `kg derived`, `kg facets`, `kg services [--q TEXT]`, `kg service-providers NAME`, `kg service-network NAME` |
-| `kg.export` | `GET /agent/v1/kg/export`, `GET /agent/v1/kg/changes` | read | yes (evidence of the granted collections only) | – | `kg export [--all] [--evidence]`, `kg changes [--cursor C] [--expand]` |
+| `kg.export` | `GET /agent/v1/kg/export`, `GET /agent/v1/kg/changes`, `GET /agent/v1/kg/business` | read | yes (evidence of the granted collections only) | – | `kg export [--all] [--evidence]`, `kg changes [--cursor C] [--expand]`, `kg business-export --type T [--all]` |
 
 Always available with a valid token: `agent.capabilities`
 (`scoutroctl capabilities`) and `agent.heartbeat`. Research workers can only
@@ -129,7 +137,12 @@ settings `kg/collections` (package 6.2, with the LLM enrichment per collection
 since 6.3) and the download `kg/export/download` do not exist on the agent
 path (404). The MCP adapter
 offers the read tools with `kg.read` and `scoutro_kg_export` /
-`scoutro_kg_changes` with `kg.export`.
+`scoutro_kg_changes` / `scoutro_kg_business` with `kg.export`.
+
+**A marketplace portal** gets one agent of its own (external) with exactly one
+collection and the grants `jobs.search`, `providers.search` and
+`index.document`; add `kg.read` and `kg.export` for a portal that imports the
+graph's entities. No existing agent and no preset gains any of them.
 
 ## Not offered in v1 (on purpose)
 

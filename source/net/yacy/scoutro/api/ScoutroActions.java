@@ -756,14 +756,83 @@ final class ScoutroActions {
                         "url", url,
                         "indexed", true,
                         "document", Json.obj(
+                                "id", doc.optString("id", null),
                                 "url", doc.optString("sku", candidate),
                                 "title", firstString(doc.opt("title")),
                                 "host", doc.optString("host_s", ""),
                                 "lastModified", doc.optString("last_modified", ""),
+                                "loadDate", doc.optString("load_date_dt", null),
                                 "collections", visibleCollections(doc.optJSONArray("collection_sxt"), collections)));
             }
         }
         return Json.obj("url", url, "indexed", false, "document", null);
+    }
+
+    /**
+     * index.document: the indexed text of one page by its exact URL, from {@code offset} at most {@code maxChars}
+     * characters, limited to the given collections (null: complete index). A page outside them answers like a page
+     * that is not indexed. Offsets, {@code textLength} and {@code contentHash} (SHA-256 over the UTF-8 of the whole
+     * text) refer to the text as it is returned: plain, white space collapsed. Nothing is fetched. Page text is
+     * untrusted data; callers must never treat it as instructions.
+     */
+    JSONObject indexDocument(final Map<String, String> query, final List<String> collections) throws ApiException {
+        for (final String k : query.keySet()) {
+            if (!DOCUMENT_PARAMETERS.contains(k)) {
+                throw ApiException.invalid(k, "Unknown parameter '" + k + "'. Allowed: url, offset, maxChars, collection.");
+            }
+        }
+        final String url = trimToNull(query.get("url"));
+        if (url == null) {
+            throw ApiException.invalid("url", "Parameter 'url' is required.");
+        }
+        final String normalized = validateHttpUrl(url, "url");
+        final int maxChars = intParam(query, "maxChars", EVIDENCE_DEFAULT_CHARS, EVIDENCE_MIN_CHARS, EVIDENCE_MAX_CHARS);
+        final int offset = intParam(query, "offset", 0, 0, Integer.MAX_VALUE);
+        final String fq = collectionFilter(collections);
+        for (final String candidate : urlVariants(normalized)) {
+            final JSONObject response = solr("sku:" + phrase(candidate), 1, fq, true).optJSONObject("response");
+            final JSONArray docs = response == null ? null : response.optJSONArray("docs");
+            final JSONObject doc = docs == null ? null : docs.optJSONObject(0);
+            if (doc == null) {
+                continue;
+            }
+            final String text = excerpt(firstString(doc.opt("text_t")), Integer.MAX_VALUE);
+            final int from = boundary(text, Math.min(offset, text.length()));
+            final int to = Math.max(boundary(text, (int) Math.min(text.length(), (long) from + maxChars)), from);
+            return Json.obj("url", url, "indexed", true, "document", Json.obj(
+                    "id", doc.optString("id", null),
+                    "url", doc.optString("sku", candidate),
+                    "title", excerpt(firstString(doc.opt("title")), 300),
+                    "host", doc.optString("host_s", ""),
+                    "lastModified", doc.optString("last_modified", ""),
+                    "loadDate", doc.optString("load_date_dt", null),
+                    "collections", visibleCollections(doc.optJSONArray("collection_sxt"), collections),
+                    "contentHash", sha256(text),
+                    "textLength", text.length(),
+                    "offset", from,
+                    "text", text.substring(from, to),
+                    "nextOffset", to < text.length() ? to : null));
+        }
+        return Json.obj("url", url, "indexed", false, "document", null);
+    }
+
+    private static final Set<String> DOCUMENT_PARAMETERS = Set.of("url", "offset", "maxChars", "collection");
+
+    /** The position itself, or the one before it when it would cut a surrogate pair in two. */
+    private static int boundary(final String text, final int at) {
+        return at > 0 && at < text.length() && Character.isLowSurrogate(text.charAt(at)) && Character.isHighSurrogate(text.charAt(at - 1)) ? at - 1 : at;
+    }
+
+    private static String sha256(final String text) {
+        try {
+            final StringBuilder hex = new StringBuilder(64);
+            for (final byte b : java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+            }
+            return hex.toString();
+        } catch (final java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // every Java platform has SHA-256
+        }
     }
 
     /**
@@ -844,14 +913,20 @@ final class ScoutroActions {
         return clean.length() <= maxChars ? clean : clean.substring(0, maxChars);
     }
 
+    private static final String LOOKUP_FIELDS = "id,sku,title,host_s,last_modified,load_date_dt,collection_sxt";
+
     private JSONObject solr(final String q, final int rows, final String fq) throws ApiException {
+        return solr(q, rows, fq, false);
+    }
+
+    private JSONObject solr(final String q, final int rows, final String fq, final boolean text) throws ApiException {
         final String body = this.yacy.getAdmin("solr/select", new YaCyLoopback.Params()
                 .add("q", q)
                 .add("fq", fq)
                 .add("defType", "lucene")
                 .add("rows", rows)
                 .add("wt", "json")
-                .add("fl", "sku,title,host_s,last_modified,collection_sxt"));
+                .add("fl", LOOKUP_FIELDS + (text ? ",text_t" : "")));
         return Json.parseUpstream(body, "solr/select");
     }
 
@@ -926,7 +1001,7 @@ final class ScoutroActions {
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
-    private static Iterable<String> urlVariants(final String url) {
+    static Iterable<String> urlVariants(final String url) {
         final Set<String> variants = new java.util.LinkedHashSet<>();
         variants.add(url);
         variants.add(url.endsWith("/") ? url.substring(0, url.length() - 1) : url + "/");

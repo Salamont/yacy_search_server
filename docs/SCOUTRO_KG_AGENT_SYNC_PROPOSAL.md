@@ -1,11 +1,16 @@
 # Agent access for portal synchronisation (M5, M6, M7): proposal
 
-Status: **proposal; M7 implemented** (section M7), M5 and M6 not implemented. Follows the facilities' first stage ([SCOUTRO_KG_FACILITIES.md](SCOUTRO_KG_FACILITIES.md)),
+Status: **M5, M6 and M7 implemented** (each section says how it differs from the proposal). Follows the facilities' first stage ([SCOUTRO_KG_FACILITIES.md](SCOUTRO_KG_FACILITIES.md)),
 which makes the data complete; this proposal makes them reachable and synchronisable for an external agent. Every change is
 additive on the agent path `/scoutro/api/agent/v1`, scoped to the agent's collections, outside every preset; no administrator or
 YaCy route is opened to agents, no scope is widened. Line numbers refer to 0.14.1 (`c6794d2`).
 
 ## M5 – a document by its exact URL
+
+**Implemented** as proposed: `ScoutroActions.indexDocument`, `KnowledgeRead` (`sources?url=`); `IndexDocumentTest`,
+`AgentKnowledgeTest`. Fields are named as in the index routes (`loadDate`, `contentHash`). The hash covers the whole cleaned text,
+not the returned part. `sources?url=` computes the document ID from the URL as YaCy does; that may ask the DNS for a host with an
+unknown top-level domain. The description below is the analysis it followed.
 
 **Problem.** An agent cannot get from a URL to the page's document, text and facts: `index.lookup` answers whether a URL is
 indexed, with title and collections, but without the document's ID or text (`api/ScoutroActions.java:733-767`, fields `:854`);
@@ -30,6 +35,12 @@ Solr ID, which only `index.browse` (a substring search) yields.
 of the agent's own collections, bounded per request and by the agent's rate limit.
 
 ## M6 – an export by entity type, grouped per entity
+
+**Implemented** as `read/BusinessExport.java` (`BusinessViewTest`), docs/API.md "Export by type". Differences: the
+`identity_review` events are left out, because their free text can name entities of collections the caller does not see;
+`possible_duplicates` stays. A page also ends after 20 000 rows looked at or 1.5 s, far below the read deadline of 5 s.
+Measured on an invented corpus of 2,000 pages (`KgLoadMeasurement`, 131 organisations): the slowest page of 25 took 0.13 s.
+The description below is the analysis it followed.
 
 **Problem.** `/kg/export` pages through all entities, then all statements, then derived rows, with no filter of a type or a
 predicate (`read/KgExport.java:214-325`); a consumer that wants the facilities of a collection reads everything and joins the
@@ -76,5 +87,5 @@ survivor, whose statements are read again; a full export once a week.
 ## Order
 
 M7 first (small, makes every merge of stage 1 visible to scoped consumers; done), then M5 (evidence by URL, the jobs' content hash),
-then M6 (fewer and cheaper reads). None needs a schema change; each needs the release checklist of an agent action (§8.2 of
+then M6 (fewer and cheaper reads); all three are done. None needs a schema change; each needs the release checklist of an agent action (§8.2 of
 `SCOUTRO_KNOWLEDGE_GRAPH.md`).

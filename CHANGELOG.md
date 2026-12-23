@@ -2,6 +2,18 @@
 
 Scoutro is an independent community project based on YaCy (GPL-2.0-or-later).
 
+## Unreleased
+
+- Job and provider search for programs such as a marketplace portal, without a model: `GET /search/jobs` (grant
+  `jobs.search`) and `GET /search/providers` (grant `providers.search`) give the chat's searches as structured pages, in
+  exactly one collection per call and one search at a time. docs/API.md, "Job and provider search".
+- One page by its URL: `GET /index/document` (grant `index.document`) with the text in parts, a content hash and the load
+  date; `index.lookup` also returns `id` and `loadDate`; `GET /kg/sources?url=` (grant `kg.read`).
+- Export by entity type: `GET /kg/business?type=facility|organization|job` (grant `kg.export`), one record per entity with
+  contacts, operators, services, main source and evidence.
+- The three new grants are in no preset; existing agents get none of them. Agents with `kg.read` or `kg.export` can use the
+  new routes of these grants. No change to the chat, the stored data or the extraction.
+
 ## 0.14.3-rc.7 / 1.942-scoutro.52-rc.7 — test candidate: a hit belongs to the posting, the employer and the company it is evidenced for (not a release)
 
 On 0.14.3-rc.6, application code `bb6a9cc`. Tool releases are kept; schemas, extractors and stored data unchanged: no

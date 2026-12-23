@@ -572,7 +572,7 @@ public final class BusinessView {
                 c == null ? null : new String[] {"", "section", "division", "group", "class"}[c.level], "path", new JSONArray(nace.path(code)));
     }
 
-    private JSONObject service(final Connection c, final Fact offer, final Viewer v, final long now, final Categories cats, final JSONArray prices,
+    JSONObject service(final Connection c, final Fact offer, final Viewer v, final long now, final Categories cats, final JSONArray prices,
             final JSONArray amounts, final Set<String> docs) throws SQLException {
         final long s = offer.stat.objEnt;
         final List<Fact> facts = facts(c, s, false, List.of(Vocabulary.NAME, Vocabulary.CATEGORY, Vocabulary.DESCRIPTION, Vocabulary.PRICE,
@@ -738,7 +738,7 @@ public final class BusinessView {
     }
 
     /** Loads the collection names once per view (on the view's own connection). */
-    private void loadCollections(final Connection c) throws SQLException {
+    void loadCollections(final Connection c) throws SQLException {
         final Map<Integer, String> m = new HashMap<>();
         try (PreparedStatement ps = c.prepareStatement("SELECT coll_id, name FROM kg_collection"); ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -875,7 +875,7 @@ public final class BusinessView {
     }
 
     /** One job: observed search, explicit end, published deadline passed or unknown current status. */
-    private JSONObject job(final Connection c, final long job, final Viewer v, final long now, final Categories cats, final Nace nace,
+    JSONObject job(final Connection c, final long job, final Viewer v, final long now, final Categories cats, final Nace nace,
             final Set<String> docs) throws SQLException {
         final List<Fact> facts = facts(c, job, false, null, v, now, 200);
         final Set<Integer> colls = new TreeSet<>();

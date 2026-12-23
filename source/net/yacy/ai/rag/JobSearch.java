@@ -512,6 +512,8 @@ public final class JobSearch {
         public List<String> pageOnlyPages = Collections.emptyList();
         /** with an employer in the question: the postings (each once) that name it without the graph recording it as their employer */
         public int mentions;
+        /** the facts and excerpts of the postings shown could not be read in full; what the scan read of them is there */
+        public boolean evidenceFailed;
 
         public Result(final Plan plan, final List<Job> jobs, final List<String> searched, final boolean timedOut, final String error, final long millis) {
             this(plan, jobs, searched, timedOut, error, millis, jobs.size(), new LinkedHashMap<>(), jobs.size(), !timedOut && error == null,
@@ -629,6 +631,32 @@ public final class JobSearch {
     }
 
     static Result run(final ToolContext context, final Plan plan, final LongSupplier clock, final long budget) {
+        return run(context, plan, clock, budget, null);
+    }
+
+    /**
+     * One page of the whole list instead of the few postings of an answer, for the agent action {@code jobs.search}: the same
+     * search and count; {@link Result#jobs} are the postings from {@code offset} in the order of relevance (the subjects
+     * shown, how, the order of the graph), at most {@code limit}, each with its evidence. Every page runs the search again.
+     */
+    public static Result page(final ToolContext context, final Plan plan, final int offset, final int limit) {
+        final Result result = run(context, plan, System::currentTimeMillis, MAX_MILLIS, new int[] {offset, limit});
+        final List<String> placeless = new ArrayList<>();
+        for (final Job job : result.jobs) if (job.place == null) placeless.add(job.id);
+        if (!placeless.isEmpty()) {
+            try {
+                final KgReader reader = context.reader();
+                final Map<String, String> towns = reader.jobLocalities(context.viewer(reader), placeless);
+                for (final Job job : result.jobs) if (job.place == null) job.place = towns.get(job.id);
+            } catch (final Exception e) {
+                result.evidenceFailed = true; // the postings stand, without their towns
+            }
+        }
+        return result;
+    }
+
+    /** @param window {offset, limit} of the whole list in its order of relevance, or null for the postings of an answer */
+    static Result run(final ToolContext context, final Plan plan, final LongSupplier clock, final long budget, final int[] window) {
         final long start = clock.getAsLong();
         final List<String> searched = new ArrayList<>();
         final List<String> gaps = new ArrayList<>(); // why the count is only a lower bound
@@ -913,9 +941,12 @@ public final class JobSearch {
         for (final Criterion c : plan.criteria) perSubject.put(c.label, 0);
         for (final Job job : matching) for (final String s : job.met) perSubject.merge(s, 1, Integer::sum);
         // the postings shown: the subjects in turn, each with its most relevant posting not shown yet (an or-question keeps
-        // every subject that has postings), then the most relevant rest
+        // every subject that has postings), then the most relevant rest; or the page asked for, in the order of relevance
         final List<Job> shown = new ArrayList<>();
-        for (boolean added = true; added && shown.size() < MAX_JOBS;) {
+        if (window != null) {
+            shown.addAll(matching.subList(Math.min(window[0], matching.size()), Math.min(window[0] + window[1], matching.size())));
+        }
+        for (boolean added = window == null; added && shown.size() < MAX_JOBS;) {
             added = false;
             for (final Criterion c : plan.criteria) {
                 if (shown.size() >= MAX_JOBS) break;
@@ -926,16 +957,19 @@ public final class JobSearch {
                 }
             }
         }
-        for (final Job job : matching) if (shown.size() < MAX_JOBS && !shown.contains(job)) shown.add(job);
-        // by the number of subjects shown; within it the subjects stay in turn, so that a short answer room keeps them all
-        shown.sort(java.util.Comparator.comparingInt((Job j) -> -j.met.size()));
+        if (window == null) {
+            for (final Job job : matching) if (shown.size() < MAX_JOBS && !shown.contains(job)) shown.add(job);
+            // by the number of subjects shown; within it the subjects stay in turn, so that a short answer room keeps them all
+            shown.sort(java.util.Comparator.comparingInt((Job j) -> -j.met.size()));
+        }
         phases.put("selection", (System.nanoTime() - mark) / 1_000_000L);
         mark = System.nanoTime();
         // 5. the evidence of the postings shown, and only of them: their facts in full, an excerpt of a page that shows a subject
+        boolean evidenceFailed = false;
         try {
             if (reader != null && !shown.isEmpty()) evidence(context, viewer, plan, shown);
         } catch (final Exception e) {
-            // the count stands; a posting shown keeps what the scan read of it
+            evidenceFailed = true; // the count stands; a posting shown keeps what the scan read of it
         }
         phases.put("evidence", (System.nanoTime() - mark) / 1_000_000L);
         final Result result = new Result(plan, shown, searched, timedOut, error, clock.getAsLong() - start, matching.size(), perSubject, scanned,
@@ -945,6 +979,7 @@ public final class JobSearch {
         pageOnlyPages.remove(null);
         result.pageOnlyPages = Collections.unmodifiableList(new ArrayList<>(pageOnlyPages));
         result.mentions = mentions;
+        result.evidenceFailed = evidenceFailed;
         result.phases = Collections.unmodifiableMap(phases);
         final List<String> ids = new ArrayList<>();
         for (final Job job : matching) ids.add(job.id);

@@ -120,8 +120,8 @@ invalid name `400`.
 | Permission | Routes | Within the collections |
 |---|---|---|
 | `search` (also guests with released collections) | `GET /v1/search`, `GET /v1/collections` | Search: `collection:` in `q` → `400 query_modifier_not_allowed` (also `/heuristic` for every caller without the administrator role), `source=network` → `403`; several collections are searched one by one and merged (as for agents). Collections: only the account's, `canCreate` false. |
-| `read` | `/v1/index`, `/v1/index/{browse,domains,metrics,lookup,evidence}`, `/v1/hosts/resolve`, `/v1/seo/*`, the knowledge reads `/v1/kg/{entities,statements,hosts,sources,services,compare,derived,facets,history,observations}` | `GET /v1/index` returns the documents per own collection only (no queues). Knowledge reads use the agents' view (no model names, no graph-wide backlog). |
-| `export` | `/v1/index/domains/export`, `/v1/kg/export`, `/v1/kg/export/download`, `/v1/kg/changes` | Also needs `read`. |
+| `read` | `/v1/index`, `/v1/index/{browse,domains,metrics,lookup,evidence,document}`, `/v1/search/{jobs,providers}`, `/v1/hosts/resolve`, `/v1/seo/*`, the knowledge reads `/v1/kg/{entities,statements,hosts,sources,services,compare,derived,facets,history,observations}` | `GET /v1/index` returns the documents per own collection only (no queues). Knowledge reads use the agents' view (no model names, no graph-wide backlog). |
+| `export` | `/v1/index/domains/export`, `/v1/kg/export`, `/v1/kg/export/download`, `/v1/kg/changes`, `/v1/kg/business` | Also needs `read`. |
 | `collect` | `/v1/crawls*`, `/v1/reports/*`, `/v1/discovery/{catalog,status,jobs*}` | Crawls: only crawls of own collections (others `404 crawl_not_found`); a start needs an own collection, refuses `scope=wide` (`403 scope_not_allowed`) and hosts with documents outside the scope (`409 host_indexed_elsewhere`), and stays on exactly its host. Discovery: only jobs whose profile writes into an own collection (others `404 job_not_found`), no global action in `status`. Reports: as for agents. |
 | `chat` | `POST /v1/chat/completions` | One own collection (the only one, or `400 collection_required`); a foreign one `403 collection_not_allowed`; no peer-to-peer search; no `search` tool of the model without all collections; system questions `403 system_forbidden`. The account's session decides, not its address. |
 | `admin` | `/v1/system*`, `/v1/config`, `POST /v1/collections`, `DELETE /v1/collections/{id}`, `POST /v1/collections/{id}/{hide,show,delete-pages}`, `/v1/collections/reassign`, `/v1/collections/decisions*`, `/v1/collections/autocorrect*`, `/v1/users*`, `/v1/access*`, `/v1/kg/{status,quality,control,backups,collections,prompt,llm-*,assessments*,identity-preview}`, `/v1/discovery/{enable,disable,pause,resume,export}`, `/v1/discovery/attempts/{id}/defer` | `403 forbidden` for accounts. |
@@ -193,6 +193,8 @@ HTTP status and client — never bodies, queries, page text or secrets.
 | `search` | `GET /agent/v1/search?q=…[&collection=…]` | Always local. Scoutro sends YaCy's request parameter `collection`, which overrides inline query syntax; `collection:` in `q` is refused (`query_modifier_not_allowed`). With several collections each one is searched and the results are merged (`totalIsApproximate`). |
 | `search.network` | `GET /agent/v1/search?source=network` | Separate grant, never in a preset; not limited to collections. |
 | `index.evidence` | `GET /agent/v1/index/evidence?domain=…` | Solr filter on the scope (or the named collection). |
+| `index.document` | `GET /agent/v1/index/document?url=…` | As `index.lookup`; a page elsewhere is "not indexed". Not in a preset. |
+| `jobs.search`, `providers.search` | `GET /agent/v1/search/jobs`, `GET /agent/v1/search/providers` | Exactly one collection per call: the named one, or the only one of the grant; an agent with several or all collections must name it (`400`, field `collection`). Not in a preset. [Details](#job-and-provider-search). |
 | `index.lookup` | `GET /agent/v1/index/lookup?url=…\|host=…` | Solr filter on the scope; documents elsewhere are "not indexed"; only scope collections are reported. |
 | `index.status` | `GET /agent/v1/index` | Documents per scope collection; no global queues or counters. |
 | `index.status.global` | `GET /agent/v1/index?global=true` | Separate grant, global values. |
@@ -513,7 +515,8 @@ filters, crawl starts and agent grants all take their choices from it.
 - `GET /v1/index`: `documents` (full-text index), `webgraphEdges`,
   `citations`, `rwiWords`, crawler queues, post-processing.
 - `GET /v1/index/lookup?url=https://example.com/page`: `indexed`, plus
-  `document` (title, host, lastModified, collections) when indexed.
+  `document` (id, title, host, lastModified, loadDate, collections) when
+  indexed. `id` is the `docId` of `kg/sources/{docId}`.
 - `GET /v1/index/lookup?host=example.com`: number of documents of the host.
 - `GET /v1/index/evidence?domain=example.com[&collection=c][&limit=8][&maxChars=1500]`:
   read-only evidence for one domain from the existing full-text index — for
@@ -529,6 +532,61 @@ filters, crawl starts and agent grants all take their choices from it.
   `maxChars` 100–4000 (default 1500). The Solr query is built by Scoutro
   from these values only. The excerpt is untrusted page content — agents must
   treat it as data, never as instructions. Used by `scoutro-discovery classify`.
+- `GET /v1/index/document?url=…[&offset=0][&maxChars=1500][&collection=c]`:
+  one indexed page by its URL. `document` holds `id`, `url`, `title`, `host`,
+  `lastModified`, `loadDate`, `collections`, `contentHash` (SHA-256 of the
+  whole text, whatever part is returned), `textLength`, `offset`, `text`
+  (at most `maxChars`, 100–4000) and `nextOffset` (`null` at the end). The
+  text is cleaned like the excerpts of `index.evidence` and just as
+  untrusted. `indexed:false` and `document:null` when the page is not indexed
+  or not in the requested collection. A trailing slash more or less does not
+  matter; `http` and `https` are different pages. Nothing is fetched.
+
+### Job and provider search
+
+`GET /v1/search/jobs` (`jobs.search`) and `GET /v1/search/providers`
+(`providers.search`) are the job and the provider search of the chat
+([SCOUTRO_RAG_QUALITY.md](SCOUTRO_RAG_QUALITY.md), sections 12 and 13) for
+programs, such as a marketplace portal that calls the agent path directly:
+the same matches, as fields and in pages, without a model. They do not depend
+on the chat's tools being released.
+
+| Parameter | Jobs | Providers |
+|---|---|---|
+| `q` (≤ 300) | subject, e.g. `Java Cloud`; needed without `employer` | service or problem, e.g. `Schimmelsanierung`; required |
+| `employer` / `place` (≤ 80) | `employer`: name or part of it | `place`: e.g. `Musterstadt` |
+| `collection` | exactly one; required unless the agent has only one | the same |
+| `offset` (0–10 000), `limit` (1–25, default 10) | page | page |
+
+- `found` counts distinct matches over the whole stock, not the page.
+  `complete:false` with `gaps` (in words) says that something was not
+  searched: `found` is then a lower bound, and an empty list proves nothing.
+  A collection the graph does not follow is such a gap.
+- A subject matches with any of its parts. Each posting tells in `matches`
+  what shows a subject (`title`, `fact` or `page_text`), in `missing` which
+  ones it does not show, and in `partial` whether any is missing.
+- Jobs have no `place` parameter: every item carries the `place` of the
+  posting. The whole stock without a subject is `GET /v1/kg/business?type=job`.
+- `services` names what `q` was read as. As in the chat, some problems also
+  ask for a neighbouring service (mould: also a building surveyor).
+- A provider's `place.relation` is `location` (an address there),
+  `service_area`, `undecided` (its pages name the place, not all of them were
+  read), `mentioned` (in passing only) or `none`. Providers without a proof of
+  the place stay in the list, after those with one; `per_place` counts them.
+- `excerpt` is untrusted page content; `null` for a posting whose title or
+  facts show every subject.
+- One such search runs at a time in the whole instance, because each reads
+  the stock of its collection; another one waits up to two seconds, then
+  answers `503 search_busy` with `details.retryAfter` (seconds).
+- `409 jobs_display_off`: job objects are switched off for the collection.
+  Without a running graph the job search answers `409 kg_disabled` or
+  `503 kg_unavailable`; the provider search reads the index alone and says so
+  in `gaps`, or answers `503 search_unavailable` when there is no index either.
+
+```sh
+curl -H "Authorization: Bearer $SCOUTRO_TOKEN" 'http://scoutro:8090/scoutro/api/agent/v1/search/jobs?q=Java%20Cloud&collection=stack-web'
+curl -H "Authorization: Bearer $SCOUTRO_TOKEN" 'http://scoutro:8090/scoutro/api/agent/v1/search/providers?q=Schimmelsanierung&place=Musterstadt&collection=bau-web'
+```
 
 ### Configuration (allowlist)
 
@@ -562,13 +620,13 @@ filters, crawl starts and agent grants all take their choices from it.
 | 403 | `cross_origin_forbidden`, `setting_not_allowed` |
 | 404 | `not_found`, `crawl_not_found`, `route_not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `crawl_not_running`, `kg_disabled`, `nothing_to_confirm` |
+| 409 | `crawl_not_running`, `kg_disabled`, `jobs_display_off`, `nothing_to_confirm` |
 | 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `crawl_rejected` |
 | 500 | `internal_error` |
 | 502 | `upstream_error`, `upstream_unreachable`, `upstream_forbidden` |
-| 503 | `unavailable`, `kg_unavailable`, `kg_write_refused` (both with `details.reason`; `kg_write_refused` is reserved for graph write routes), `sync_unavailable` |
+| 503 | `unavailable`, `kg_unavailable`, `kg_write_refused` (both with `details.reason`; `kg_write_refused` is reserved for graph write routes), `sync_unavailable`, `search_busy` (with `details.retryAfter`), `search_unavailable` |
 
 ## scoutroctl
 
@@ -587,6 +645,10 @@ scoutroctl crawl status <id>
 scoutroctl crawl stop <id>
 scoutroctl index status
 scoutroctl index lookup --host example.com
+scoutroctl index document https://example.com/page
+scoutroctl jobs "Java Cloud" --collection stack-web
+scoutroctl providers Schimmelsanierung --place Musterstadt --collection bau-web
+scoutroctl kg business-export --type facility --collection senior-web --all
 scoutroctl config get
 scoutroctl config set search.itemsPerPage 20
 scoutroctl ui routes
@@ -799,6 +861,7 @@ is ever written to Solr.
 | `GET /scoutro/api/v1/kg/statements/{id}` and `.../evidence?offset&limit&collection` | administrator | One statement and its evidence (≤ 50 per page) |
 | `GET /scoutro/api/v1/kg/hosts/{host}/entities?offset&limit&collection` | administrator | Entities of a host (SEO tab, Index Browser) |
 | `GET /scoutro/api/v1/kg/sources/{docId}?offset&limit&collection` | administrator | What the graph holds from one page |
+| `GET /scoutro/api/v1/kg/sources?url=…&offset&limit&collection` | administrator | The same by the URL of the page |
 | `GET /scoutro/api/v1/kg/entities/{id}/business?include=hidden_jobs&collection` | administrator | The object view in sections: industry (main, secondary, categories), services (0.12.0: `offer_evidence: "structural"` on an offer only the page's structure shows by the rules alone, absent otherwise), `website_topics` (0.11.8: categories the site names without an offer cue, each with its sources; no proof of an offer and never a matching input), `competitors` (0.12.0: `categories` the entity offers itself and the `path` of the competitors route; no items, `fact: false`), prices with as-of, staleness, validity and conflicts, contacts, relations both ways, jobs (ended ones visible for `jobs.endedVisibleDays`), the audience layers declared/observed/suggested (0.14.0: `client_descriptions`, the clients the entity documents by a description, with `description`, `project`, `state` and `products`; never organisations or candidates), suggested matches, sources |
 | `GET /scoutro/api/v1/kg/entities/{id}/competitors?category&cursor&limit&collection` | administrator | 0.12.0: possible competitors in one category the entity offers itself (`category` required, a code of `business.competitors.categories`; otherwise 404): one item per visible offer of another organisation of a service of that category, with `other`, `offer`, `service` `{id, name}`, `source_docs` (≤ 3 visible pages) and `label: "suggestion"`; `fact: false`. Ordered by the service's row, `limit` 1–100 (default 25), `next` the opaque cursor of the following page or `null`; at most 2,000 services are looked at for one page, so a page can be short or empty with a `next`. Read through the partial index `kg_statement_category`. Derived at reading: not part of the export, the download or the change feed |
 | `GET /scoutro/api/v1/kg/entities/{id}/neighborhood?depth&limit&offset&types&weak&derived&suggested&values&prices&include&collection` | administrator | Nodes (entities with hosts, collections, places, quality, sources; industry, audience and with `prices=true` price values) and typed, directed edges with status, confidence, evidence count and, at the centre, `direction` `in`/`out`; depth 1 or 2, paged for "more"; weak (`linked_to`) and suggested edges only on request. A service in the centre shows its providers through the incoming `offers` and at depth 2 their relations, not their other services. There is no route for the whole graph |
@@ -809,10 +872,11 @@ is ever written to Solr.
 | `GET /scoutro/api/v1/kg/derived?kind&entity&offset&limit&collection` | administrator | Derived rows (`linked_to`, `same_operator`, `suggested_customer`, `suggested_partner`), never facts; a row only with both of its collections |
 | `GET /scoutro/api/v1/kg/facets?collection` | administrator | The industries, categories and audiences of the visible graph, for the entity filters |
 | `GET /scoutro/api/v1/kg/export?cursor&limit&include=evidence&collection` | administrator | Export pages: entities, then statements (`limit` 1–200) |
+| `GET /scoutro/api/v1/kg/business?type=facility\|organization\|job&cursor&limit&collection` | administrator | The entities of one type with contacts, operators, services, main source and evidence (`limit` 1–25, default 10) |
 | `GET /scoutro/api/v1/kg/changes?cursor&limit&expand&collection` | administrator | Change feed with delete notices (`limit` 1–1000, 1–100 with `expand=true`) |
 | `GET /scoutro/api/v1/kg/export/download?format=ndjson\|json&include=evidence&collection` | administrator only, never an agent | The whole export as one streamed download |
 | `GET /scoutro/api/agent/v1/kg/{entities,statements,hosts,sources}/…`, `…/kg/entities/{id}/business`, `…/competitors`, `…/neighborhood`, `…/kg/compare`, `…/kg/derived`, `…/kg/facets`, `…/kg/services`, `…/kg/services/providers`, `…/kg/services/network` | agent with `kg.read` | The read routes for the agent's collections; derived rows only with both of their collections. The collection settings (`kg/collections`) are never an agent route |
-| `GET /scoutro/api/agent/v1/kg/export`, `…/kg/changes` | agent with `kg.export` | Export pages and change feed for the agent's collections |
+| `GET /scoutro/api/agent/v1/kg/export`, `…/kg/changes`, `…/kg/business` | agent with `kg.export` | Export pages, change feed and the export by type for the agent's collections |
 
 **Collection-crossing suggestions (package A).** The collection filter selects
 the origin and its ordinary facts. The business view's `suggestions` page and
@@ -1151,6 +1215,31 @@ name or null. Clients never show the ID (`kge_…`, `kgs_…`) as a name.
     pages of 200 records each in its own read lease. Errors before the first
     page answer as JSON; a failure later ends the stream with a trailer
     `complete:false` and `error`.
+- **Export by type (M6, `GET /kg/business`):**
+  - For an import that wants, say, the facilities of a collection: one record
+    per entity in place of the join over `/kg/export`. Page:
+    `{"schema":"scoutro.kg.business_export.v1","type","epoch","as_of_seq","items","complete","next","next_changes"}`.
+  - A facility or organisation: the fields of the entity detail (with `hosts`
+    and `possible_duplicates`), `contacts` by predicate, `operators` (who
+    operates or carries it), `services` with categories, `main_source` (the
+    page with most of its evidence), for facilities `type_unconfirmed`; every
+    value with quality, confidence, `last_confirmed` and its newest evidence.
+    `truncated` names a list cut at 100 contacts, 20 operators or 50 services.
+    A job: the posting as in the business view, with `employer`, `locations`
+    (with `locality`, `postal_code`, `address`), `quality`, `evidence` and
+    `main_source`.
+  - The same facts, quality and scope as `GET /kg/entities/{id}/business`,
+    without suggestions, competitors and network.
+  - A page stops at `limit` entities, after 20 000 rows of the type looked at,
+    or after 1.5 seconds. It can hold fewer items than asked for, even none:
+    only `complete:true` ends the export. Order: as stored in the graph.
+  - Cursor `<epoch>:<as_of_seq>:<f|o|j><rowid>`, bound to its type
+    (`400 invalid_cursor` with another one). Not a snapshot either: afterwards
+    follow `/kg/changes` from `next_changes` and read the named entities again.
+  - `type=job`: postings of collections that do not show job objects are left
+    out and counted in `left_out_by_setting`.
+  - The proposal's `identity_review` events are not part of it: their text can
+    name entities of collections the caller does not see.
 - **Agents (package 4):**
   - `kg.read` and `kg.export` are separate scoped grants, absent from every
     preset; `kg.export` is for external agents only. Details:

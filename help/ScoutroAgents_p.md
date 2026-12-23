@@ -76,12 +76,16 @@ Agents themselves never use this page. They authenticate on `/scoutro/api/agent/
 ## Knowledge graph grants
 
 `kg.read` (entities, facts, relations, evidence, sources) and `kg.export`
-(export pages and change feed) are separate grants, absent from every preset;
+(export pages, change feed and the export by type) are separate grants, absent from every preset;
 `kg.export` is offered for external agents only. Both answer only from the
 documents of the agent's collections: an agent of one collection never sees
 names, values, counts or evidence of another, and asking for a collection
 outside its scope is refused (403). Status, controls and the file download of
 the knowledge graph stay administrator functions.
+
+## Grants for a marketplace portal
+
+`jobs.search` (job postings by subject or employer), `providers.search` (providers of a service, optionally for a place) and `index.document` (one indexed page by its URL) let a portal ask Scoutro directly, without a model. They are absent from every preset; tick them one by one. A search always runs in exactly one collection. Give each portal an external agent of its own with only its own collection, so that its token reads nothing else. A portal that imports entities of the knowledge graph also needs `kg.read` and `kg.export`. Parameters and answers: [Job and provider search](../docs/API.md#job-and-provider-search).
 
 ## New optional read grants
 

@@ -75,14 +75,16 @@ public class AgentCatalogTest {
         final JSONObject paths = openapi.getJSONObject("paths");
         final String[][] routes = {
             {"GET", "capabilities"}, {"POST", "heartbeat"}, {"GET", "search"}, {"GET", "index"},
-            {"GET", "index/lookup"}, {"GET", "index/evidence"}, {"GET", "crawls"}, {"POST", "crawls"},
+            {"GET", "index/lookup"}, {"GET", "index/evidence"}, {"GET", "index/document"},
+            {"GET", "search/jobs"}, {"GET", "search/providers"}, {"GET", "crawls"}, {"POST", "crawls"},
             {"GET", "seo/hosts"}, {"GET", "seo/hosts/{host}"}, {"GET", "seo/hosts/{host}/pages"}, {"GET", "seo/pages/{id}"},
             {"GET", "reports/jobs"}, {"GET", "reports/jobs/{id}"}, {"GET", "reports/collections/{collection}"},
             {"GET", "reports/collections/{collection}/hosts"}, {"GET", "reports/hosts/{host}"},
             {"GET", "crawls/{id}"}, {"POST", "crawls/{id}/stop"}, {"GET", "system"}, {"GET", "config"}, {"PATCH", "config"},
             {"GET", "kg/entities"}, {"GET", "kg/entities/{id}"}, {"GET", "kg/entities/{id}/statements"}, {"GET", "kg/statements/{id}"},
             {"GET", "kg/statements/{id}/evidence"}, {"GET", "kg/hosts/{host}/entities"}, {"GET", "kg/sources/{docId}"},
-            {"GET", "kg/export"}, {"GET", "kg/changes"}, {"GET", "kg/services/network"}};
+            {"GET", "kg/export"}, {"GET", "kg/changes"}, {"GET", "kg/services/network"},
+            {"GET", "kg/sources"}, {"GET", "kg/business"}};
         for (final String[] r : routes) {
             final List<String> segs = new ArrayList<>();
             for (final String s : r[1].split("/")) {
@@ -114,7 +116,7 @@ public class AgentCatalogTest {
             }
             final JSONObject agent = a.getJSONObject("agent");
             final java.util.Set<String> reads = java.util.Set.of("kg.entities", "kg.entity", "kg.entity.statements", "kg.statement",
-                    "kg.statement.evidence", "kg.host.entities", "kg.source",
+                    "kg.statement.evidence", "kg.host.entities", "kg.source", "kg.source.by_url",
                     // vocabulary 2 (package 6)
                     "kg.entity.business", "kg.entity.neighborhood", "kg.compare", "kg.derived", "kg.facets",
                     // services of the same name across providers (package 6.1)
@@ -129,12 +131,13 @@ public class AgentCatalogTest {
                     "kg.history", "kg.entity.history", "kg.observation", "kg.observation.history",
                     // possible competitors per category, on demand (0.12.0, B1)
                     "kg.entity.competitors");
-            if (!reads.contains(name) && !name.equals("kg.export") && !name.equals("kg.changes")) {
+            final java.util.Set<String> exports = java.util.Set.of("kg.export", "kg.changes", "kg.business");
+            if (!reads.contains(name) && !exports.contains(name)) {
                 // status, control, the download, backups and every later administrator route: never an agent grant
                 Assert.assertFalse(name, agent.getBoolean("grantable"));
                 continue;
             }
-            final String grant = name.equals("kg.export") || name.equals("kg.changes") ? "kg.export" : "kg.read";
+            final String grant = exports.contains(name) ? "kg.export" : "kg.read";
             Assert.assertEquals(name, grant, agent.getString("grant"));
             Assert.assertEquals(name, "GET", agent.getJSONObject("http").getString("method"));
             Assert.assertTrue(name, agent.getJSONObject("http").getString("path").startsWith("/scoutro/api/agent/v1/kg/"));
@@ -143,7 +146,7 @@ public class AgentCatalogTest {
             Assert.assertEquals(name, grant, AgentApi.route("GET", segs).action);
             if (grant.equals("kg.read")) read++; else export++;
         }
-        Assert.assertEquals(23, read);
-        Assert.assertEquals(2, export);
+        Assert.assertEquals(24, read);
+        Assert.assertEquals(3, export);
     }
 }

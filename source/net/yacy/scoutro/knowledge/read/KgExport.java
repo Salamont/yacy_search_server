@@ -195,19 +195,24 @@ public final class KgExport {
         if (!m.matches()) {
             throw new KgException(KgException.INVALID_CURSOR, "export cursor must look like <epoch>:<seq>:<e|s|d|m><rowid>");
         }
-        if (!m.group(1).equals(epoch)) {
+        final long asOf = Long.parseLong(m.group(2));
+        verify(c, epoch, m.group(1), asOf);
+        return new Position(epoch, asOf, m.group(3).charAt(0), Long.parseLong(m.group(4)));
+    }
+
+    /** Refuses the cursor of an export of another epoch, ahead of the change feed or older than the retained changes. */
+    static void verify(final Connection c, final String epoch, final String cursorEpoch, final long asOf) throws SQLException, KgException {
+        if (!cursorEpoch.equals(epoch)) {
             throw new KgException(KgException.EPOCH_CHANGED, "the dataset was reset; start the export again");
         }
-        final long asOf = Long.parseLong(m.group(2));
         final long minSeq = Long.parseLong(KgStore.getMeta(c, KgSchema.META_CHANGES_MIN_SEQ));
-        if (asOf > maxSeq) {
+        if (asOf > maxSeq(c)) {
             throw new KgException(KgException.INVALID_CURSOR, "the export cursor is ahead of the change feed");
         }
         if (asOf < minSeq - 1L) {
             // the changes since the start of this export were partly removed: its result could not be completed
             throw new KgException(KgException.CURSOR_EXPIRED, "changes since the start of this export were removed by retention; start again");
         }
-        return new Position(epoch, asOf, m.group(3).charAt(0), Long.parseLong(m.group(4)));
     }
 
     /** Fills up to {@code limit} records from {@code pos}; returns the next position or null at the end. */
@@ -268,7 +273,7 @@ public final class KgExport {
                 KgJson.put(r, k, st.opt(k));
             }
             if (evidence) {
-                KgJson.put(r, "evidence", evidence(c, s.rowid, v));
+                KgJson.put(r, "evidence", evidence(this.reader, c, s.rowid, v, MAX_EVIDENCE));
             }
             out.add(r);
         }
@@ -324,17 +329,17 @@ public final class KgExport {
         return more?new Position(p.epoch,p.asOf,'m',last):null;
     }
 
-    /** The newest {@link #MAX_EVIDENCE} visible evidence entries of a statement. */
-    private JSONArray evidence(final Connection c, final long stmt, final Viewer v) throws SQLException {
+    /** The newest {@code max} visible evidence entries of a statement. */
+    static JSONArray evidence(final KgReader reader, final Connection c, final long stmt, final Viewer v, final int max) throws SQLException {
         final JSONArray items = new JSONArray();
         try (PreparedStatement ps = c.prepareStatement("SELECT d.doc_rowid, d.doc_id, d.url, d.state, d.loaded_at, e.observed_at, e.kind,"
                 + " e.tier, e.certainty, e.locator, e.excerpt, x.name, x.version, x.model, x.prompt_hash FROM kg_evidence e"
                 + " JOIN kg_doc d ON d.doc_rowid = e.doc_rowid JOIN kg_extractor x ON x.ext_id = e.ext_id WHERE e.stmt_rowid = ? AND "
-                + KgReader.visibleDoc(v, "d") + " ORDER BY e.observed_at DESC, d.doc_id LIMIT " + MAX_EVIDENCE)) {
+                + KgReader.visibleDoc(v, "d") + " ORDER BY e.observed_at DESC, d.doc_id LIMIT " + max)) {
             ps.setLong(1, stmt);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    items.put(this.reader.evidenceJson(c, rs, v));
+                    items.put(reader.evidenceJson(c, rs, v));
                 }
             }
         }
@@ -393,7 +398,7 @@ public final class KgExport {
         return this.reader.statementJson(c, s, v);
     }
 
-    private static long maxSeq(final Connection c) throws SQLException {
+    static long maxSeq(final Connection c) throws SQLException {
         final long live = KgStore.queryLong(c, "SELECT coalesce(max(seq), 0) FROM kg_change");
         final long used = KgStore.queryLong(c, "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'kg_change'), 0)");
         return Math.max(live, used);

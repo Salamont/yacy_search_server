@@ -26,7 +26,9 @@ import net.yacy.scoutro.knowledge.store.KgStore;
  *
  * <p>Usage: {@code SearchScaleBench <fixture directory> <scenario> [budget ms]} from the repository root; scenarios:
  * {@code jobs:<collection or *>:<question>}, {@code providers:<collection or *>:<question>},
- * {@code tool:<collection or *>:<tool>:<arguments JSON>}, and {@code check} for the checks of completeness (every hit of one
+ * {@code tool:<collection or *>:<tool>:<arguments JSON>}, {@code jobs-pages:<collection>:<question>} and
+ * {@code providers-pages:<collection>:<question>} (the whole list page by page, as the search API gives it),
+ * {@code export:<collection or *>:<type>} (the whole export by type, GET kg/business), and {@code check} for the checks of completeness (every hit of one
  * collection among those of all collections, the unique postings of one employer, both wordings of a place).
  */
 public final class SearchScaleBench {
@@ -91,7 +93,60 @@ public final class SearchScaleBench {
 
     private static void require(final boolean condition, final String what) {
         if (!condition) throw new AssertionError(what);
-        System.out.println("CHECK ok: " + what);
+        if (!what.startsWith("item ")) System.out.println("CHECK ok: " + what);
+    }
+
+    /** The whole list of one question in pages of the search API: time of each page, every item once. */
+    private static void pages(final JSONObject out, final ToolContext context, final boolean jobs, final String question) throws Exception {
+        final Set<String> seen = new java.util.HashSet<>();
+        final List<Long> millis = new ArrayList<>();
+        int offset = 0;
+        JSONObject page;
+        do {
+            final long t = System.nanoTime();
+            page = jobs ? SearchPages.jobs(JobSearch.page(context, JobSearch.plan(question), offset, SearchPages.MAX_LIMIT), offset, SearchPages.MAX_LIMIT)
+                    : SearchPages.providers(ServiceSearch.page(context, ServiceSearch.plan(question), offset, SearchPages.MAX_LIMIT), offset,
+                            SearchPages.MAX_LIMIT);
+            millis.add((System.nanoTime() - t) / 1_000_000L);
+            for (int i = 0; i < page.getJSONArray("items").length(); i++) {
+                final JSONObject item = page.getJSONArray("items").getJSONObject(i);
+                require(seen.add(item.isNull("id") ? item.getString("host") : item.getString("id")), "item " + seen.size() + " on one page only");
+            }
+            offset = page.isNull("next_offset") ? -1 : page.getInt("next_offset");
+        } while (offset >= 0);
+        out.put("found", page.getInt("found")).put("items", seen.size()).put("complete", page.getBoolean("complete")).put("pageMs", millis);
+        require(seen.size() == page.getInt("found"), "all found items are on the pages");
+    }
+
+    /** The whole export of one type in its largest pages: time and size of the pages, one read lease each. */
+    private static void export(final JSONObject out, final String collection, final String type) throws Exception {
+        final net.yacy.scoutro.knowledge.read.BusinessExport export = new net.yacy.scoutro.knowledge.read.BusinessExport(reader);
+        final Viewer viewer = reader.viewer(collection == null ? null : List.of(collection));
+        final List<Long> millis = new ArrayList<>();
+        final Set<String> seen = new java.util.HashSet<>();
+        long bytes = 0L;
+        long largest = 0L;
+        int left = 0;
+        String cursor = null;
+        do {
+            final long t = System.nanoTime();
+            final JSONObject page = export.page(type, cursor, net.yacy.scoutro.knowledge.read.BusinessExport.MAX_LIMIT, viewer);
+            millis.add((System.nanoTime() - t) / 1_000_000L);
+            final long n = page.toString().getBytes(StandardCharsets.UTF_8).length;
+            bytes += n;
+            largest = Math.max(largest, n);
+            left += page.optInt("left_out_by_setting");
+            for (int i = 0; i < page.getJSONArray("items").length(); i++) {
+                if (!seen.add(page.getJSONArray("items").getJSONObject(i).getString("id"))) throw new AssertionError("an entity on two pages");
+            }
+            cursor = page.isNull("next") ? null : page.getString("next");
+        } while (cursor != null);
+        final long first = millis.get(0);
+        java.util.Collections.sort(millis);
+        out.put("items", seen.size()).put("leftOut", left).put("pages", millis.size()).put("firstPageMs", first)
+                .put("pageMs", new JSONObject(true).put("p50", millis.get(millis.size() / 2)).put("p95", millis.get((millis.size() - 1) * 95 / 100))
+                        .put("max", millis.get(millis.size() - 1)))
+                .put("bytes", bytes).put("largestPageBytes", largest);
     }
 
     public static void main(final String[] args) throws Exception {
@@ -116,7 +171,11 @@ public final class SearchScaleBench {
                 final JSONObject out = new JSONObject(true);
                 out.put("version", "after").put("scenario", scenario).put("budgetMs", budget);
                 final long t0 = System.nanoTime();
-                if ("jobs".equals(parts[0])) {
+                if (parts[0].endsWith("-pages")) {
+                    pages(out, context, parts[0].startsWith("jobs"), parts[2]);
+                } else if ("export".equals(parts[0])) {
+                    export(out, collection, parts[2]);
+                } else if ("jobs".equals(parts[0])) {
                     final JobSearch.Result r = JobSearch.run(context, JobSearch.plan(parts[2]), System::currentTimeMillis, budget);
                     out.put("totalMs", (System.nanoTime() - t0) / 1_000_000L);
                     out.put("criteria", r.plan.criteria()).put("found", r.found).put("records", r.records).put("pageOnly", r.pageOnly)

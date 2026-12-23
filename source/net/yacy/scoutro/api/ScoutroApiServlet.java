@@ -277,6 +277,14 @@ public class ScoutroApiServlet extends HttpServlet {
                 expect(method, parts, 3, "GET", "POST");
                 return this.actions.collections();
             case "search":
+                if (parts.length == 4 && ("jobs".equals(parts[3]) || "providers".equals(parts[3]))) {
+                    // whole lists from the knowledge graph and the index in one collection: the right to read both
+                    people.require(Permission.READ);
+                    expect(method, parts, 4, "GET");
+                    final Map<String, String> q = queryParams(request);
+                    final PortalSearch search = new PortalSearch(KgRuntime::current);
+                    return "jobs".equals(parts[3]) ? search.jobs(q, people.view(q)) : search.providers(q, people.view(q));
+                }
                 people.require(Permission.SEARCH);
                 expect(method, parts, 3, "GET");
                 return people.search(this.actions, queryParams(request));
@@ -317,6 +325,11 @@ public class ScoutroApiServlet extends HttpServlet {
                     expect(method, parts, 4, "GET");
                     final Map<String, String> q = queryParams(request);
                     return people.allCollections() ? this.actions.indexEvidence(q) : this.actions.indexEvidence(q, people.view(q));
+                }
+                if (parts.length == 4 && "document".equals(parts[3])) {
+                    expect(method, parts, 4, "GET");
+                    final Map<String, String> q = queryParams(request);
+                    return this.actions.indexDocument(q, people.view(q));
                 }
                 break;
             case "config":
@@ -402,7 +415,7 @@ public class ScoutroApiServlet extends HttpServlet {
             return null;
         }
         if (parts.length >= 5 && KnowledgeRead.handles(parts[3]) || parts.length == 4 && KnowledgeRead.single(parts[3])) {
-            if ("export".equals(parts[3]) || "changes".equals(parts[3])) {
+            if (KnowledgeRead.export(parts[3])) {
                 people.require(Permission.EXPORT);
             }
             final Map<String, String> q = queryParams(request);

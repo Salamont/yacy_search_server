@@ -857,7 +857,31 @@ public final class KgLoadMeasurement {
             }
         }
         return KgJson.obj("samples", orgs.size(), "businessViewMicros", percentiles(view), "neighborhoodDepth2Micros", percentiles(network),
-                "chatFactsMicros", percentiles(chat));
+                "chatFactsMicros", percentiles(chat), "businessExport", KgJson.obj("allCollections", businessExport(reader, all),
+                        "pflege", businessExport(reader, reader.viewer(List.of("pflege")))));
+    }
+
+    /** The whole export by type (GET kg/business) in pages of 25: time and size of the pages, one read lease each. */
+    static JSONObject businessExport(final net.yacy.scoutro.knowledge.read.KgReader reader, final net.yacy.scoutro.knowledge.store.KgChangeLog.Viewer viewer)
+            throws Exception {
+        final net.yacy.scoutro.knowledge.read.BusinessExport export = new net.yacy.scoutro.knowledge.read.BusinessExport(reader);
+        final JSONObject out = new JSONObject();
+        for (final String type : new java.util.TreeSet<>(net.yacy.scoutro.knowledge.read.BusinessExport.TYPES.keySet())) {
+            final List<Long> micros = new ArrayList<>();
+            final List<Long> bytes = new ArrayList<>();
+            int items = 0;
+            String cursor = null;
+            do {
+                final long t = System.nanoTime();
+                final JSONObject page = export.page(type, cursor, net.yacy.scoutro.knowledge.read.BusinessExport.MAX_LIMIT, viewer);
+                micros.add((System.nanoTime() - t) / 1_000L);
+                bytes.add((long) page.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+                items += page.getJSONArray("items").length();
+                cursor = page.isNull("next") ? null : page.getString("next");
+            } while (cursor != null);
+            out.put(type, KgJson.obj("items", items, "pages", micros.size(), "pageMicros", percentiles(micros), "pageBytes", percentiles(bytes)));
+        }
+        return out;
     }
 
     static JSONObject percentiles(final List<Long> v) {
