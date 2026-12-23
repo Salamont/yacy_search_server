@@ -270,7 +270,7 @@ YaCy's own AI functions — the native MCP server `/tools`, `/v1/chat/completion
 (RAG), the AI Lab tools such as `http_json` and `webfetch` — search the whole
 index or reach arbitrary hosts and carry no agent identity. They are not
 offered to agents; the chat for agents is `/scoutro/api/agent/v1/chat/sessions`
-(grant `chat.use`). They are not protected by agent tokens either: with the
+(grant `chat.use`); there the tools released for the chat apply. They are not protected by agent tokens either: with the
 defaults, the YaCy port answers `/solr/select`, the native search and `/tools`
 without any login. Agents must therefore never reach the YaCy port. The
 server operating path (YaCy on `127.0.0.1` only, an nginx agent listener that

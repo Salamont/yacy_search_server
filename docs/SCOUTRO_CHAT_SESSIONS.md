@@ -36,7 +36,9 @@ curl -H "$AUTH" -X DELETE $API/chat/sessions/cs_…
 ```
 
 The grant "Chat with sessions" (`chat.use`) is chosen one by one in the wizard under "Custom"; no preset and no existing
-agent has it. Facts of the knowledge graph reach the answers of an agent only when it also has `kg.read`. nginx in front of the
+agent has it. Facts of the knowledge graph reach the answers of an agent only when it also has `kg.read`.
+Tools released for the chat on the Tools page work in an agent's sessions too: with "Fetch web page" or "Query JSON API"
+released, its questions can make the server load public pages, which no other agent action does. nginx in front of the
 agent path must admit `DELETE` (`tools/scoutro/server/nginx-scoutro.conf`).
 
 ## Routes
