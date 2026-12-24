@@ -1176,6 +1176,17 @@ idemp = {"name": "Idempotency-Key", "in": "header", "required": False, "descript
 SCOPE_NOTE = " Limited to the agent's data scope on the server side."
 paths["/agent/v1/capabilities"] = {"get": aop("agent.capabilities", "Capabilities of this agent", "Always allowed for a valid token. Lists exactly the actions, collections and limits granted to this agent and records the handshake (shown as 'connected' in Agents & Access).", ["agent"], {**ok("Capabilities.", "AgentCapabilities"), **aerrs("401", "403", "503")})}
 paths["/agent/v1/heartbeat"] = {"post": aop("agent.heartbeat", "Runtime heartbeat", "Always allowed for a valid token. A runtime (e.g. the Scoutro research worker) reports its state; only the listed fields are accepted.", ["agent"], {**ok("Stored.", "AgentHeartbeatAck"), **aerrs("400", "401", "403", "415")}, body="AgentHeartbeat", mutating=True)}
+schemas["McpMessage"] = {"type": "object", "required": ["jsonrpc"], "description": "One JSON-RPC 2.0 message of the Model Context Protocol; no batches.", "properties": {
+    "jsonrpc": {"const": "2.0"}, "id": {"type": ["string", "integer"], "description": "Absent in a notification."},
+    "method": {"type": "string", "examples": ["server/discover", "initialize", "ping", "tools/list", "tools/call"]},
+    "params": {"type": "object"}, "result": {"type": "object"},
+    "error": {"type": "object", "properties": {"code": {"type": "integer"}, "message": {"type": "string"}, "data": {"type": "object"}}}}}
+mcp_header = lambda name, text: {"name": name, "in": "header", "required": False, "schema": {"type": "string"}, "description": text}
+paths["/agent/v1/mcp"] = {"post": aop("agent.mcp", "MCP over Streamable HTTP", "Model Context Protocol endpoint for MCP clients: one JSON-RPC message per POST, always answered as one JSON document; no sessions and no event stream (GET and DELETE answer 405). Revision 2026-07-28 (version and capabilities in params._meta) and, opened with initialize, 2025-11-25 and 2025-06-18. The tools are the read-only GET actions of actions.json that this agent's grants cover. A tool call is authorized, scoped, counted and audited exactly as the agent request it stands for; every other message counts as one request. A refused or failed call is a tool result with isError and the API error as text; protocol errors are JSON-RPC errors. A foreign Origin is refused.", ["agent"], {
+    **ok("JSON-RPC response.", "McpMessage"), "202": {"description": "Notification accepted; no body."}, **aerrs("400", "401", "403", "404", "405", "413", "415", "429", "503")}, params=[
+    mcp_header("MCP-Protocol-Version", "Required from 2026-07-28 on and equal to the version in params._meta."),
+    mcp_header("Mcp-Method", "Required from 2026-07-28 on and equal to method."),
+    mcp_header("Mcp-Name", "Required from 2026-07-28 on for tools/call and equal to params.name.")], body="McpMessage")}
 paths["/agent/v1/search"] = {"get": aop("agent.search", "Search (scoped)", "Full-text search in the local index, restricted to the agent's collections (YaCy's collection parameter is set by Scoutro; 'collection:' in the query is refused; several collections are searched one by one and merged, total is then approximate). source=network is the separate grant search.network and is not limited to collections." + SCOPE_NOTE, ["agent"], {**ok("Search results.", "SearchResponse"), **aerrs("400", "401", "403", "429", "502", "503")}, params=[
     q("q", {"type": "string", "minLength": 1, "maxLength": 200}, "Search query; must not contain 'collection:'.", True),
     collp,
@@ -2279,6 +2290,17 @@ for a in actions:
     if a["name"] == "system.questions":
         a["agent"] = {"grantable":False, "delegatesTo":["index.metrics","crawl.list","discovery.status","collections.list","seo.read"],
                       "http":{"method":"GET","path":"/scoutro/api/agent/v1/system/questions"}}
+# What an MCP tool of an action says and takes: the agent operation, not the administrator's, because rights, scope and
+# some parameters differ. Texts that only refer to the administrator's operation keep its description in front.
+for a in actions:
+    if a["mutating"] or a["agent"].get("http", {}).get("method") != "GET":
+        continue
+    o = paths[a["agent"]["http"]["path"][len("/scoutro/api"):]]["get"]
+    refers = o["description"].startswith(("As /v1/", "Same counts", "No broad grant"))
+    a["agent"]["tool"] = {"description": f"{a['description']} Agent path: {o['description']}" if refers else o["description"] if o["summary"] == a["name"] else f"{o['summary']}. {o['description']}"}
+    takes = {p["name"]: {**p["schema"], "in": p["in"], "required": p["required"], "description": p["description"]} for p in o.get("parameters", [])}
+    if takes != a["parameters"]:
+        a["agent"]["tool"]["parameters"] = takes
 agent_grants = []
 for gid, g in GRANTS.items():
     agent_grants.append(O(name=gid, risk=g[0], scoped=g[1], presetable=g[2], kinds=g[3],
@@ -2289,7 +2311,9 @@ catalog = O(service="scoutro", apiVersion="1",
     description="Actions an agent can perform on Scoutro. Every action maps to one HTTP call of the Scoutro API; parameter schemas follow JSON Schema. Details: openapi.json.",
     openapi="/scoutro/api/openapi.json",
     mcpAdapter={"transport":"stdio", "command":"tools/scoutro/scoutro-mcp", "authentication":"agent Bearer only", "readOnly":True,
-                "description":"mcpTool names are mappings. The adapter exposes only catalogued GET actions authorized by current agent capabilities; admin-only mappings are not runnable tools."},
+                "description":"mcpTool names are mappings. The adapter exposes only catalogued GET actions authorized by current agent capabilities; admin-only mappings are not runnable tools.",
+                "http": {"transport": "streamable-http", "method": "POST", "path": "/scoutro/api/agent/v1/mcp",
+                         "protocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18"]}},
     authentication={"type": "http-digest", "account": "Scoutro/YaCy administrator", "publicActions": [a["name"] for a in actions if a["auth"] == "public"],
                     "accounts": "People sign in on scoutro-login.html (cookie scoutro_session, X-Scoutro-CSRF for changes). 'permission' names the right an account needs (search, chat, read, export, collect, admin); its collections limit the data. See docs/SCOUTRO_USERS_ACCESS.md."},
     errorFormat={"error": {"code": "string", "message": "string", "details": "object (optional)"}},

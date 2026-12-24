@@ -3,7 +3,7 @@
 Scoutro offers a small, stable set of **actions** so that agents (for example
 OpenCode on Olares) and scripts can operate Scoutro without browser
 automation. Every action is one call of the Scoutro API (`docs/API.md`), one
-`scoutroctl` command and, later, one MCP tool.
+`scoutroctl` command and, for read actions, one MCP tool.
 
 The machine-readable catalog is served at `/scoutro/api/actions.json` (public);
 the full OpenAPI 3.1 description is at `/scoutro/api/openapi.json`. Both are
@@ -56,7 +56,7 @@ Other findings:
 
 ## Action catalog (v1)
 
-| Action | HTTP | Mutating | Auth | `scoutroctl` | Future MCP tool |
+| Action | HTTP | Mutating | Auth | `scoutroctl` | MCP tool |
 |---|---|---|---|---|---|
 | `health` | `GET /scoutro/api/v1/health` | no | public | `health` | `scoutro_health` |
 | `system.status` | `GET /scoutro/api/v1/system` | no | admin | `system` | `scoutro_system_status` |
@@ -162,16 +162,16 @@ pause/resume. `config.set` only accepts the allowlist
 | "Which crawls are running right now?" | `crawl.list` → `state` = `running` |
 | "Which URL is the Accounts page?" | `ui.route config.accounts` → `path` |
 
-## Later: MCP server
+## MCP
 
-The action catalog is designed so that an MCP server can be a thin wrapper:
-one tool per action (`mcpTool`), the tool input schema is the `parameters`
-object of the action, the tool result is the JSON answer, and errors are the
-`error` objects. The MCP server should call the agent path
-`/scoutro/api/agent/v1` over HTTP with its own agent token, so that the same
-authorization and data scope apply as for every other agent; its tool list
-should come from `/capabilities`. It must not access YaCy directly, so that
-the API stays the only place where YaCy is translated.
+Every read-only `GET` action that an agent may be granted is an MCP tool
+(`mcpTool`), over HTTP at `POST /scoutro/api/agent/v1/mcp` and through the stdio
+adapter `tools/scoutro/scoutro-mcp`. Text and input schema come from
+`agent.tool` (`parameters` of the action where it names none), the result is the
+JSON answer, errors are the `error` objects. Both use the agent path with an
+agent token, so the same authorization and data scope apply as for every other
+agent. The names of mutating and administrator actions are mappings only.
+Set-up, protocol and limits: [MCP for agents](SCOUTRO_AGENT_MCP.md).
 
 ## Discovery administration
 

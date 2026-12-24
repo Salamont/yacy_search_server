@@ -58,7 +58,7 @@ Page backend: `source/net/yacy/htroot/ScoutroAgentWizard_p.java` (logic in `sour
 | `/ScoutroAgentWizard_p.html` | `GET` | admin | first step |
 | `/ScoutroAgentWizard_p.html` | `POST` | admin + transaction token | steps 1–5 |
 
-The wizard is meant for people. Scripts that need an agent should use the wizard once and then work with the token on `/scoutro/api/agent/v1`. The UI route is `config.agentWizard`.
+The wizard is meant for people. Scripts that need an agent should use the wizard once and then work with the token on `/scoutro/api/agent/v1`. MCP clients enter `/scoutro/api/agent/v1/mcp` and the same token as Bearer header (`docs/SCOUTRO_AGENT_MCP.md`). The UI route is `config.agentWizard`.
 
 ## Grants for a marketplace portal
 

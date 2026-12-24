@@ -95,6 +95,8 @@ public class AgentCatalogTest {
             Assert.assertNotNull("described: " + r[1], p);
             Assert.assertNotNull(r[0] + " " + r[1], p.optJSONObject(r[0].toLowerCase()));
         }
+        // MCP is its own transport on the agent path, not a REST route
+        Assert.assertNotNull(paths.getJSONObject("/agent/v1/mcp").optJSONObject("post"));
         Assert.assertNotNull(openapi.getJSONObject("components").getJSONObject("securitySchemes").optJSONObject("agentBearer"));
         // the administrator routes of the knowledge graph are neither routed nor described on the agent path
         for (final String admin : new String[] {"kg/status", "kg/control", "kg/prompt", "kg/export/download", "kg/collections", "kg/collections/c1"}) {
