@@ -49,7 +49,7 @@ Without the `agent` parameter the page shows the list and the recent activity of
 - Grant the smallest set of actions and collections an agent needs. The presets in the wizard cover research (search, text evidence, lookup, index size) and research with crawls.
 - Actions marked "not limited to the data scope" (`search.network`, `index.status.global`, `system.status`, `config.get`, `config.set`) are never part of a preset. Grant them only deliberately.
 - A stored grant is a fixed list. Actions added to Scoutro later are never granted automatically.
-- The connection state is computed: `connected` means that a usable token fetched `/capabilities` of the current grant within the last 24 hours. After any change of the grant the state is `stale` until the agent fetches its capabilities again. `never_connected`, `paused`, `revoked`, `expired` and `no_token` are shown as such.
+- The connection state is computed: `connected` means that a usable token fetched `/capabilities` (or, over MCP, the tool list) of the current grant within the last 24 hours. After any change of the grant the state is `stale` until the agent fetches its capabilities again. `never_connected`, `paused`, `revoked`, `expired` and `no_token` are shown as such.
 - "Unconfirmed crawl starts" lists starts that were recorded before YaCy was asked but whose crawl profile cannot be found (a crash or storage fault between the start and storing the crawl id, followed by the end and removal of the crawl). Scoutro never repeats them. Check the Crawler monitor and the index; "Mark as not started" frees the agent's Idempotency-Key for a new start. Details: `docs/API.md`, "Crawl starts and crashes".
 - For a research worker, "Clustro reachable" is only shown when the worker itself reported a successful Clustro call within the last five minutes. A stored Clustro URL is not a proof of a connection.
 
@@ -72,6 +72,15 @@ Page backend: `source/net/yacy/htroot/ScoutroAgents_p.java` (logic in `source/ne
 | `/ScoutroAgents_p.html` | `POST` | admin + transaction token | operations (`op=...`) |
 
 Agents themselves never use this page. They authenticate on `/scoutro/api/agent/v1/*` with `Authorization: Bearer sca_...` and discover their rights with `GET /scoutro/api/agent/v1/capabilities`. The UI route of this page is `config.agents` (`/scoutro/api/v1/ui/routes/config.agents`).
+
+MCP clients connect with the same token to `POST /scoutro/api/agent/v1/mcp` (Streamable HTTP, header `Authorization: Bearer sca_...`). Their tools are the read actions granted here; actions that change something are never tools. Each tool call appears in the activity log under its action, other MCP messages under `agent.capabilities` (failed ones with the JSON-RPC code, e.g. `mcp-32602`). Listing the tools sets the connection state to `connected`. Side effects: none beyond log, last use and connection state. Set-up and protocol: `docs/SCOUTRO_AGENT_MCP.md`.
+
+## Chat grant
+
+`chat.use` ("Chat with sessions") lets an external agent, for example a portal, ask questions in own chat sessions over
+`/scoutro/api/agent/v1/chat/sessions`, each limited to one of its collections. It uses the chat model of this instance and is in no
+preset. Facts of the knowledge graph are used only with `kg.read`. Sessions unused for 30 days are deleted; revoking the agent
+deletes all of them. Details: `docs/SCOUTRO_CHAT_SESSIONS.md`.
 
 ## Knowledge graph grants
 

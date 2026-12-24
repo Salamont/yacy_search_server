@@ -71,18 +71,22 @@ class Adapter:
             access = action.get('agent', {})
             grant = access.get('grant', action['name'])
             delegates = access.get('delegatesTo', [])
-            if (action.get('mutating') or access.get('http', {}).get('method') != 'GET'
+            if ('mcpTool' not in action  # no tool by design, e.g. the chat with sessions
+                    or action.get('mutating') or access.get('http', {}).get('method') != 'GET'
                     or not ((access.get('grantable') and grant in granted) or (delegates and granted.intersection(delegates)))):
                 continue
             properties, required = {}, []
-            for name, definition in action.get('parameters', {}).items():
+            # The agent operation differs from the administrator's in rights and, for some, in parameters.
+            tool = access.get('tool', {})
+            parameters = tool.get('parameters', action.get('parameters', {}))
+            for name, definition in parameters.items():
                 if definition.get('in') not in ('query', 'path'):
                     continue
                 properties[name] = {k:v for k,v in definition.items() if k not in ('in', 'required')}
                 if definition.get('required'):
                     required.append(name)
             schema = {'type':'object', 'properties':properties, 'required':required, 'additionalProperties':False}
-            tools[action['mcpTool']] = (action, schema)
+            tools[action['mcpTool']] = ({**action, 'description':tool.get('description', action['description']), 'parameters':parameters}, schema)
         return tools
 
     def call(self, name, arguments):

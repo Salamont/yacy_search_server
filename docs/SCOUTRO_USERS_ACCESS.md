@@ -66,6 +66,7 @@ allowed to use.
 | Search (Scoutro search page, `GET /v1/search`) | released | ✓ | ✓ | ✓ | yes | `search` + scope; `collection:` in the query refused |
 | Suggestions (`/suggest.json`, YaCy dictionary) | – | – | – | ✓ | no (whole-index dictionary) | admin in protected mode |
 | Chat (`/v1/chat/completions`) and graph facts | – | ✓ | ✓ | ✓ | exactly one allowed collection² | `chat` + scope |
+| Saved chats (`/v1/chat/sessions`, `docs/SCOUTRO_CHAT_SESSIONS.md`) | – | ✓ | ✓ | ✓ | own sessions only, one allowed collection each² | `chat` + owner + scope |
 | Overview / dashboard | – | ✓ | ✓ | ✓ | yes | `read`; cards only for allowed collections |
 | Websites (index browser), metrics, evidence, host analysis | – | ✓ | ✓ | ✓ | yes | `read` + scope |
 | Knowledge: organisations, services, comparisons, relations, sources, history | – | ✓ | ✓ | ✓ | yes; derived links only if both collections are allowed | `read` + scope (`KgReader.within`) |

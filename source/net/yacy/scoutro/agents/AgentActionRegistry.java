@@ -101,6 +101,11 @@ public final class AgentActionRegistry {
         add(new Action("search", "Search",
                 "Full-text search in the granted collections of the local index.",
                 Risk.READ, true, "GET", "/search", true, ext, worker));
+        add(new Action("chat.use", "Chat with sessions",
+                "Ask questions in own chat sessions, each with one granted collection; answers come from the configured chat model with "
+                        + "their sources. Sessions and their messages can be read, renamed and deleted. Uses the model of this instance; "
+                        + "knowledge graph facts only with kg.read.",
+                Risk.WRITE, true, "POST", "/chat/sessions", false, ext));
         add(new Action("seo.read", "SEO / Host Analysis",
                 "Read bounded host and URL metrics in granted collections; reference counts describe the local observed graph.",
                 Risk.READ, true, "GET", "/seo/hosts", false, ext, worker));

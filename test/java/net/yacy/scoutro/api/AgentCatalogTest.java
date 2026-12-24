@@ -80,6 +80,8 @@ public class AgentCatalogTest {
             {"GET", "seo/hosts"}, {"GET", "seo/hosts/{host}"}, {"GET", "seo/hosts/{host}/pages"}, {"GET", "seo/pages/{id}"},
             {"GET", "reports/jobs"}, {"GET", "reports/jobs/{id}"}, {"GET", "reports/collections/{collection}"},
             {"GET", "reports/collections/{collection}/hosts"}, {"GET", "reports/hosts/{host}"},
+            {"GET", "chat/sessions"}, {"POST", "chat/sessions"}, {"GET", "chat/sessions/{id}"}, {"PATCH", "chat/sessions/{id}"},
+            {"DELETE", "chat/sessions/{id}"}, {"POST", "chat/sessions/{id}/messages"}, {"DELETE", "chat/sessions/{id}/messages/{turn}"},
             {"GET", "crawls/{id}"}, {"POST", "crawls/{id}/stop"}, {"GET", "system"}, {"GET", "config"}, {"PATCH", "config"},
             {"GET", "kg/entities"}, {"GET", "kg/entities/{id}"}, {"GET", "kg/entities/{id}/statements"}, {"GET", "kg/statements/{id}"},
             {"GET", "kg/statements/{id}/evidence"}, {"GET", "kg/hosts/{host}/entities"}, {"GET", "kg/sources/{docId}"},
@@ -95,6 +97,8 @@ public class AgentCatalogTest {
             Assert.assertNotNull("described: " + r[1], p);
             Assert.assertNotNull(r[0] + " " + r[1], p.optJSONObject(r[0].toLowerCase()));
         }
+        // MCP is its own transport on the agent path, not a REST route
+        Assert.assertNotNull(paths.getJSONObject("/agent/v1/mcp").optJSONObject("post"));
         Assert.assertNotNull(openapi.getJSONObject("components").getJSONObject("securitySchemes").optJSONObject("agentBearer"));
         // the administrator routes of the knowledge graph are neither routed nor described on the agent path
         for (final String admin : new String[] {"kg/status", "kg/control", "kg/prompt", "kg/export/download", "kg/collections", "kg/collections/c1"}) {

@@ -45,7 +45,7 @@ YaCy       listens on 127.0.0.1:8090 only (HTTP and, if enabled, HTTPS 8443)
 2. Install `tools/scoutro/server/nginx-scoutro.conf` (inside `http { }`),
    replace the listen addresses (agent listener on the interface the agents
    use, ideally with TLS) and reload nginx. The agent listener forwards only
-   `/scoutro/api/agent/v1/` (methods GET, POST, PATCH) and the public
+   `/scoutro/api/agent/v1/` (methods GET, POST, PATCH, DELETE) and the public
    descriptions `/scoutro/api/actions.json` and `/scoutro/api/openapi.json`;
    everything else answers 404. nginx matches and forwards the normalized URI,
    so dot segments, `%2e%2e` and `..%2f` cannot reach other endpoints. It sets
@@ -53,7 +53,9 @@ YaCy       listens on 127.0.0.1:8090 only (HTTP and, if enabled, HTTPS 8443)
    see the agent's address.
 3. Give agents only the agent listener URL, e.g.
    `http://192.0.2.2:8095/scoutro/api/agent/v1`, and their own token from the
-   wizard. Never give them the people listener or the YaCy port.
+   wizard. Never give them the people listener or the YaCy port. MCP clients
+   use `/scoutro/api/agent/v1/mcp` on the same listener
+   ([MCP for agents](SCOUTRO_AGENT_MCP.md)).
 4. Prove it from the agent's position (a machine or network namespace where
    the agent runs), once without and once with an agent token:
 

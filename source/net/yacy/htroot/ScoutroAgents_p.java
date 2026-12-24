@@ -132,6 +132,7 @@ public class ScoutroAgents_p {
                 }
                 agents.store.revoke(agent.id);
                 agents.runtimeSecrets.delete(agent.id);
+                net.yacy.scoutro.chat.ChatSessions.ownerRemoved(net.yacy.scoutro.chat.ChatSessions.Owner.agent(agent.id));
                 agents.audit.record(agent.id, "", "admin.agent.revoked", "event", null, null, 200, client);
                 notice(prop, "The agent and all its tokens are revoked.");
                 break;

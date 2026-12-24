@@ -13,6 +13,8 @@ const base = process.env.SCOUTRO_URL;
 assert(base && new URL(base).hostname === '127.0.0.1', 'Use kg-agents-live-smoke.py; no production instance');
 const shots = process.env.SCOUTRO_SCREENSHOTS;
 if (shots) fs.mkdirSync(shots, { recursive: true });
+// the request of a question: a saved chat of a signed-in caller, or the browser's chat of a guest
+const isQuestion = r => /\/(v1\/chat\/completions|chat\/sessions\/cs_[0-9a-f]{32}\/messages)$/.test(r.url());
 let checks = 0;
 function check(condition, message) { assert(condition, message); checks++; }
 const browser = await chromium.launch({
@@ -37,7 +39,7 @@ try {
       check(await page.locator('#collectionSelect').inputValue() === 'kga' && JSON.stringify(names) === JSON.stringify(['', ...index]) && index.includes('kga')
         && await page.locator('#collectionInput, datalist').count() === 0, 'every collection of the index, sorted, the one of the link chosen: ' + JSON.stringify(names) + where);
       await page.locator('#userInput').fill('Was betreibt die Muster Pflege gGmbH?');
-      const reply = page.waitForResponse(r => r.url() === base + '/v1/chat/completions' && r.status() === 200);
+      const reply = page.waitForResponse(r => isQuestion(r) && r.status() === 200);
       await page.locator('#sendButton').click();
       await reply;
       await page.waitForSelector('#chatMessages .chat-source-kind');

@@ -11,7 +11,7 @@ forms, historic YaCy form parameters or browser automation.
 ## Architecture
 
 ```text
- agent / OpenCode / scoutroctl / (later) MCP server
+ agent / OpenCode / scoutroctl / MCP client
         │  HTTP + JSON, HTTP Digest (Scoutro/YaCy administrator)
         ▼
  /scoutro/api/*  ScoutroApiServlet          (source/net/yacy/scoutro/api)
@@ -124,6 +124,7 @@ invalid name `400`.
 | `export` | `/v1/index/domains/export`, `/v1/kg/export`, `/v1/kg/export/download`, `/v1/kg/changes`, `/v1/kg/business` | Also needs `read`. |
 | `collect` | `/v1/crawls*`, `/v1/reports/*`, `/v1/discovery/{catalog,status,jobs*}` | Crawls: only crawls of own collections (others `404 crawl_not_found`); a start needs an own collection, refuses `scope=wide` (`403 scope_not_allowed`) and hosts with documents outside the scope (`409 host_indexed_elsewhere`), and stays on exactly its host. Discovery: only jobs whose profile writes into an own collection (others `404 job_not_found`), no global action in `status`. Reports: as for agents. |
 | `chat` | `POST /v1/chat/completions` | One own collection (the only one, or `400 collection_required`); a foreign one `403 collection_not_allowed`; no peer-to-peer search; no `search` tool of the model without all collections; system questions `403 system_forbidden`. The account's session decides, not its address. |
+| `chat` | `/v1/chat/sessions*` | Saved chats of the account, each with one collection; a foreign one is `404 session_not_found` (`docs/SCOUTRO_CHAT_SESSIONS.md`). |
 | `admin` | `/v1/system*`, `/v1/config`, `POST /v1/collections`, `DELETE /v1/collections/{id}`, `POST /v1/collections/{id}/{hide,show,delete-pages}`, `/v1/collections/reassign`, `/v1/collections/decisions*`, `/v1/collections/autocorrect*`, `/v1/users*`, `/v1/access*`, `/v1/kg/{status,quality,control,backups,collections,prompt,llm-*,assessments*,identity-preview}`, `/v1/discovery/{enable,disable,pause,resume,export}`, `/v1/discovery/attempts/{id}/defer` | `403 forbidden` for accounts. |
 
 Tools keep using HTTP Digest; the login page never answers them. Every
@@ -191,6 +192,7 @@ HTTP status and client — never bodies, queries, page text or secrets.
 | Grant | Agent path | Scope enforcement |
 |---|---|---|
 | `search` | `GET /agent/v1/search?q=…[&collection=…]` | Always local. Scoutro sends YaCy's request parameter `collection`, which overrides inline query syntax; `collection:` in `q` is refused (`query_modifier_not_allowed`). With several collections each one is searched and the results are merged (`totalIsApproximate`). |
+| `chat.use` | `/agent/v1/chat/sessions*` | Separate grant, never in a preset, external agents only. The agent's own sessions, each with exactly one collection of the scope; answers of the chat model with sources, as JSON or as an event stream; graph facts only with `kg.read`; no system questions, no peer-to-peer search. `docs/SCOUTRO_CHAT_SESSIONS.md`. |
 | `search.network` | `GET /agent/v1/search?source=network` | Separate grant, never in a preset; not limited to collections. |
 | `index.evidence` | `GET /agent/v1/index/evidence?domain=…` | Solr filter on the scope (or the named collection). |
 | `index.document` | `GET /agent/v1/index/document?url=…` | As `index.lookup`; a page elsewhere is "not indexed". Not in a preset. |
@@ -264,12 +266,20 @@ with its own token (so the same grant, scope and limits apply) and reports
 results with sources (`complete_run`/`fail_run`). It needs no inbound route.
 Task and result formats, set-up and guarantees: `tools/scoutro/agent/README.md`.
 
+### MCP
+
+`POST /scoutro/api/agent/v1/mcp` serves the read actions of the agent's grant
+to MCP clients (Streamable HTTP, same Bearer token). A tool call is authorized,
+scoped, counted and logged as the agent request it stands for. Set-up, protocol
+versions, status codes and limits: [MCP for agents](SCOUTRO_AGENT_MCP.md).
+
 ### Not part of the agent path
 
 YaCy's own AI functions — the native MCP server `/tools`, `/v1/chat/completions`
 (RAG), the AI Lab tools such as `http_json` and `webfetch` — search the whole
 index or reach arbitrary hosts and carry no agent identity. They are not
-offered to agents. They are not protected by agent tokens either: with the
+offered to agents; the chat for agents is `/scoutro/api/agent/v1/chat/sessions`
+(grant `chat.use`); there the tools released for the chat apply. They are not protected by agent tokens either: with the
 defaults, the YaCy port answers `/solr/select`, the native search and `/tools`
 without any login. Agents must therefore never reach the YaCy port. The
 server operating path (YaCy on `127.0.0.1` only, an nginx agent listener that
@@ -1339,8 +1349,8 @@ Text: Facts the Scoutro knowledge graph recorded about Muster Pflege gGmbH (orga
 ```
 
 - **Who:** local and administrator access only. AI Shield guests get none
-  unless `scoutro.kg.chat.allowGuests=true`; agent tokens are not admitted
-  to the chat anyway.
+  unless `scoutro.kg.chat.allowGuests=true`. Agents get them in their chat
+  sessions (`chat.use`) only when they also have `kg.read`.
 - **Scope:** the request's `collection` (or `collection:` in the question),
   otherwise every collection the graph follows. A global (P2P) question
   without a collection gets no graph facts. Only evidence of that scope

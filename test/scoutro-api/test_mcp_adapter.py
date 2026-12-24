@@ -41,6 +41,12 @@ class Mcp(unittest.TestCase):
         self.assertIn('scoutro_index_metrics',names);self.assertNotIn('scoutro_system_status',names);self.assertNotIn('scoutro_crawl_start',names)
         self.assertFalse(names['scoutro_index_metrics']['inputSchema']['additionalProperties'])
         self.assertEqual(names['scoutro_index_metrics']['inputSchema']['properties']['collection']['pattern'],'^[A-Za-z0-9_-]{1,64}$')
+    def test_tools_take_text_and_parameters_of_the_agent_operation(self):
+        self.opener.grants=['search','kg.read']
+        tools={t['name']:t for t in self.request('tools/list')['result']['tools']}
+        self.assertTrue(all('Administrator only' not in t['description'] for t in tools.values()))
+        self.assertNotIn('error',self.request('tools/call',{'name':'scoutro_search','arguments':{'q':'Java','collection':'visible'}}))
+        self.assertIn('collection=visible',self.opener.calls[-1].full_url)
     def test_token_is_only_sent_to_fixed_agent_path_and_not_stdio(self):
         result=self.request('tools/call',{'name':'scoutro_index_metrics','arguments':{'collection':'visible'}})
         self.assertNotIn(TOKEN,json.dumps(result));self.assertEqual(self.opener.calls[-1].full_url,'http://127.0.0.1:1/scoutro/api/agent/v1/index/metrics?collection=visible')
@@ -71,6 +77,10 @@ class Mcp(unittest.TestCase):
         self.assertEqual(self.opener.calls[-1].full_url,'http://127.0.0.1:1/scoutro/api/agent/v1/search/jobs?q=Java&collection=visible&limit=5')
         for args in [{'q':'Java','collection':'visible','place':'Musterstadt'},{'q':'Java','collection':'visible','limit':26}]:
             self.assertIn('error',self.request('tools/call',{'name':'scoutro_jobs_search','arguments':args}))
+    def test_a_grant_without_a_tool_lists_the_others(self):
+        self.opener.grants=['chat.use','seo.read']
+        names=set(self.adapter.available())
+        self.assertIn('scoutro_seo_hosts',names);self.assertFalse([n for n in names if 'chat' in n])
     def test_knowledge_graph_tools_follow_their_two_grants(self):
         kg_read={'scoutro_kg_entities','scoutro_kg_entity','scoutro_kg_entity_statements','scoutro_kg_statement',
                  'scoutro_kg_statement_evidence','scoutro_kg_host_entities','scoutro_kg_source','scoutro_kg_entity_suggestions'}
