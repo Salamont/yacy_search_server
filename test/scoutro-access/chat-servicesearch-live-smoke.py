@@ -25,8 +25,13 @@ other-web: an engineering office in Musterstadt that a chat of bau-web must neve
    providers and categories; a place of several words; no place; long pages within the tool room of a 4,096-token model;
    only the providers given become numbered sources; a count question names no service "viele";
 8. a plain count question is answered by the server without a model request; a tool call for the search the server already
-   made in the same request reuses its result.
-
+   made in the same request reuses its result;
+9. more providers name the place than the search reads (135 providers, 133 naming the place, 120 read): the total stays
+   complete; located and serving are lower bounds; 14 providers are open (13 not read, one read in part), not mere mentions;
+   the same in the server's count answer, provider_search with and without "in", and the tool's reuse in one request;
+10. service and place by the same provider's identity: an address on a provider's site is its location only when it is its
+   own (its imprint), not a listed company's, a plot's or a project's; an address without a name is open; the place has
+   its own source beside the page naming the service; the count answer (no model request) and the tool say the same.
 Requires a compiled repository and a JDK 17+. Optional: JAVA; SCOUTRO_SERVICES_DUMP=<file> writes what the stub received.
 """
 import importlib.util
@@ -330,9 +335,262 @@ def run(base, digest):
           and result.get("per_place") == auto.get("perPlace") and answer["meta"].get("scoutro-usage", {}).get("modelCalls") == 2,
           "reuse: provider_search for the same service and place returns the result of this request",
           json.dumps({k: v for k, v in result.items() if k != "providers"}, ensure_ascii=False)[:500])
+    open_place(digest)
+    own_place(digest)
+    two_companies(digest)
     print(f"PROVIDERS: offices pushed=12 pages (11 providers in bau-web, one of them on two pages; one in other-web), found={warm.get('found')},"
           f" shown={warm.get('shown')}, perPlace={warm.get('perPlace')}; search ms cold={cold.get('millis')} warm={warm.get('millis')};"
           f" chat request s={timings}", flush=True)
+
+
+PLACE_WEB = "place-web"
+
+
+def plain(title, text):
+    return f"<html><head><title>{title}</title></head><body><h1>{title}</h1><p>{text}</p></body></html>"
+
+
+def open_place(digest):
+    """9. More providers name the place than the search reads (120): the total stands, located and serving are at least,
+    the providers whose pages naming the place were not all read are open, not mere mentions; the same for the server's
+    count answer, provider_search with and without "in", and the tool's reuse of the result in one request."""
+    stock = [("https://www.am-ort-statik-scoutro-test.de/", "Statikbüro am Ort", "Tragwerksplanung und Statik für Wohnhäuser."),
+             ("https://www.am-ort-statik-scoutro-test.de/kontakt", "Kontakt", "Tragwerksplanung. Statikbüro am Ort, Hauptstraße 1, 12345 Musterstadt."),
+             ("https://www.umland-statik-scoutro-test.de/", "Statikbüro Umland", "Tragwerksplanung für Wohnhäuser."),
+             ("https://www.umland-statik-scoutro-test.de/gebiet", "Gebiet", "Tragwerksplanung. Einsatzgebiet: Musterstadt und Umgebung.")]
+    stock += [(f"https://www.viele-statik-scoutro-test.de/projekt-{i}", f"Projekt {i}",
+               ("Tragwerksplanung. " if i < 3 else "") + "Ein Wohnhaus, die Bauherren kommen aus Musterstadt.") for i in range(5)]
+    stock += [(f"https://www.galerie-{i:03d}-scoutro-test.de/", f"Hausgalerie {i}",
+               "Ein Einfamilienhaus aus Musterstadt. Die Tragwerksplanung kam vom Architekten.") for i in range(130)]
+    stock += [(f"https://www.fern-{c}-statik-scoutro-test.de/", f"Statikbüro Fern {c}", "Tragwerksplanung in Neustadt.") for c in "ab"]
+    pushed = sum(1 for url, title, text in stock if tools.push(digest, url, plain(title, text), PLACE_WEB))
+    check(pushed == len(stock), f"open place: push {len(stock)} invented pages to {PLACE_WEB}", str(pushed))
+    deadline = tools.time.monotonic() + 300
+    n = 0
+    while tools.time.monotonic() < deadline:
+        status, solr, _ = digest.call("GET", "/solr/select?wt=json&rows=0&q=*:*&fq=" + urllib.parse.quote(f'collection_sxt:"{PLACE_WEB}"'))
+        n = solr.get("response", {}).get("numFound", 0) if isinstance(solr, dict) else 0
+        if n >= len(stock):
+            break
+        tools.time.sleep(1)
+    check(n == len(stock), f"open place: {len(stock)} pages of 135 providers searchable in {PLACE_WEB}", str(n))
+    question = "Wie viele Anbieter für Tragwerksplanung gibt es in Musterstadt?"
+    status, answer, requests = tools.chat(digest, question, no_tools_model, collection=PLACE_WEB)
+    sv = services(answer) or {}
+    per = sv.get("perPlace") or {}
+    expected = {"location": 1, "service_area": 1, "undecided": 14, "mentioned": 117, "none": 2}
+    check(status == 200 and sv.get("found") == 135 and sv.get("lowerBound") is False and sv.get("placeComplete") is False and per == expected
+          and len(sv.get("placeGaps") or []) == 2,
+          "open place: 135 providers, complete; located 1, serving 1, open 14 (13 not read, one read in part), mentioned 117, none 2",
+          json.dumps({k: sv.get(k) for k in ("found", "lowerBound", "placeComplete", "perPlace", "placeGaps", "phases")}, ensure_ascii=False))
+    text = answer["text"]
+    check(len(requests) == 0 and (answer["meta"].get("scoutro-answer") or {}).get("by") == "server"
+          and answer["meta"].get("scoutro-usage", {}).get("modelCalls") == 0,
+          "open place: the plain count question is answered by the server, no model request", f"requests={len(requests)}")
+    check("gibt es **135** Anbieter für Tragwerksplanung" in text and "Diese Gesamtzahl ist vollständig" in text and "Untergrenze" not in text
+          and "Standort in Musterstadt: mindestens **1**" in text and "Einsatzgebiet: mindestens **1**" in text
+          and "Bei **14** Anbietern ist der Ortsbezug offen" in text and "Höchstgrenze von 120" in text
+          and "117 nennen Musterstadt nur beiläufig" in text and "(Ortsbezug offen)" in text and "[1]" in text,
+          "open place: the answer keeps the total apart, says at least for located and serving, and counts the open ones with the reason",
+          text[:900])
+    forms = {}
+    for label, args in (("in", {"query": "Tragwerksplanung in Musterstadt"}), ("bare", {"query": "Tragwerksplanung Musterstadt"})):
+        status, answer, requests = tools.chat(digest, "Welche Statiker gibt es?", lambda body, a=args: (
+            ("call", "provider_search", a) if not tools.tool_results(body["messages"]) else ("answer", "SIMULATED")), collection=PLACE_WEB)
+        done = tools.tool_results(requests[-1]["body"]["messages"]) if requests else []
+        forms[label] = done[0][1] if done else {}
+    check(all(f.get("found") == 135 and f.get("lower_bound") is False and f.get("place_complete") is False and f.get("per_place") == expected
+              and len(f.get("place_gaps") or []) == 2 and "open for 14 providers" in (f.get("note") or "") for f in forms.values()),
+          "open place: provider_search with and without \"in\": the same total, the same open relation and its reasons",
+          json.dumps({k: {x: v.get(x) for x in ("found", "lower_bound", "place_complete", "per_place")} for k, v in forms.items()}))
+    status, answer, requests = tools.chat(digest, "Welche Anbieter für Tragwerksplanung gibt es in Musterstadt? Nenne Namen und Quelle.",
+                                          lambda body: (("call", "provider_search", {"query": "Tragwerksplanung Musterstadt"})
+                                                        if not tools.tool_results(body["messages"]) else ("answer", "SIMULATED")), collection=PLACE_WEB)
+    auto = services(answer) or {}
+    done = tools.tool_results(requests[-1]["body"]["messages"]) if requests else []
+    result = done[0][1] if done else {}
+    auto_urls = [s.get("url") for s in answer["meta"].get("scoutro-sources", [])[:auto.get("shown", 0)]]
+    tool_urls = [p.get("url") for p in result.get("providers", [])]
+    print("OPEN PLACE: " + json.dumps({"found": sv.get("found"), "lowerBound": sv.get("lowerBound"), "placeComplete": sv.get("placeComplete"),
+          "perPlace": per, "placeGaps": sv.get("placeGaps"), "searchMs": sv.get("millis"), "phases": sv.get("phases"),
+          "answer": text[:700]}, ensure_ascii=False), flush=True)
+    check(status == 200 and result.get("reused") is True and result.get("found") == auto.get("found") == 135
+          and result.get("per_place") == auto.get("perPlace") == expected and bool(tool_urls) and bool(auto_urls)
+          and tool_urls[:min(len(tool_urls), len(auto_urls))] == auto_urls[:min(len(tool_urls), len(auto_urls))],
+          "open place: the tool reuses the search of the request: the same total, categories and providers in the same order",
+          json.dumps({"auto": auto_urls, "tool": tool_urls}))
+
+
+IDENT_WEB = "ident-web"
+
+
+def own_place(digest):
+    """10. Service and place by the same provider's identity: an address in the place on a provider's site is its location
+    only when it is its own. Invented sites of the index: an office with its address on its imprint (located, with the
+    imprint as the source of the place beside the page naming the service), a directory that lists other companies'
+    addresses, a builder with a plot for sale, a contractor with reference projects (all three: named, not located), a site
+    with an address without a name on a news page (open) and an office elsewhere (none). The same for the server's count
+    answer (no model request) and provider_search with and without "in"."""
+    listing = ("Karl Beispiel (1 Bewertung). Offen für Aufträge. Kringsweg 12, 12345 Musterstadt. Profil ansehen. Berta Muster GmbH (5 Bewertungen)."
+               " Hafenweg 3, 12345 Musterstadt. Profil ansehen. Anton Bau. Ring 5, 54321 Nebenstadt. Dora Hochbau. Weg 9, 55555 Oststadt.")
+    stock = [("https://www.eins-statik-scoutro-test.de/", "Statikbüro Eins", "Tragwerksplanung für Wohnhäuser und Hallen."),
+             ("https://www.eins-statik-scoutro-test.de/impressum", "Impressum", "Angaben gemäß § 5 DDG. Hauptstraße 1, 12345 Musterstadt. Telefon 01234 5678."),
+             ("https://www.bauverzeichnis-scoutro-test.de/nordstadt", "Bauunternehmen in Nordstadt » Fachbetriebe",
+              "Muss der Bauunternehmer einen Statiker hinzuziehen? Fragen Sie nach der Tragwerksplanung."),
+             ("https://www.bauverzeichnis-scoutro-test.de/region", "Bauunternehmen der Region » Fachbetriebe", listing),
+             ("https://www.hausbau-zwei-scoutro-test.de/", "Hausbau Zwei", "Erst die Statik, dann der Grundriss: Tragwerksplanung inklusive."),
+             ("https://www.hausbau-zwei-scoutro-test.de/service/grundstuecksboerse", "Freie Grundstücke finden",
+              "12345 Musterstadt. Grundstücksgröße: ab 2500 m². Begehrte Wohnlage. 54321 Nebenstadt. Grundstücksgröße: ab 480 m²."),
+             ("https://www.hochbau-drei-scoutro-test.de/hochbau", "Hochbau in Nebenstadt",
+              "Mit den von Ihnen beauftragten Architekten und Statikern arbeiten wir Hand in Hand. Tragwerksplanung auf Wunsch."),
+             ("https://www.hochbau-drei-scoutro-test.de/referenzen", "Referenzen",
+              "Unsere Bauvorhaben. Supermarkt-Filiale – 12345 Musterstadt-Süd. Mehrfamilienhaus – 12345 Musterstadt."),
+             ("https://www.dachs-planung-scoutro-test.de/", "Dachs Planung", "Tragwerksplanung für Umbauten."),
+             ("https://www.dachs-planung-scoutro-test.de/aktuelles", "Aktuelles",
+              "Tag der offenen Tür: Marktplatz 5, 12345 Musterstadt. Im Herbst in 54321 Nebenstadt."),
+             ("https://www.igel-statik-scoutro-test.de/", "Igel Statik", "Tragwerksplanung in Nebenstadt.")]
+    pushed = sum(1 for url, title, text in stock if tools.push(digest, url, plain(title, text), IDENT_WEB))
+    check(pushed == len(stock), f"own place: push {len(stock)} invented pages to {IDENT_WEB}", str(pushed))
+    deadline = tools.time.monotonic() + 300
+    n = 0
+    while tools.time.monotonic() < deadline:
+        status, solr, _ = digest.call("GET", "/solr/select?wt=json&rows=0&q=*:*&fq=" + urllib.parse.quote(f'collection_sxt:"{IDENT_WEB}"'))
+        n = solr.get("response", {}).get("numFound", 0) if isinstance(solr, dict) else 0
+        if n >= len(stock):
+            break
+        tools.time.sleep(1)
+    question = "Wie viele Anbieter für Tragwerksplanung gibt es in Musterstadt?"
+    status, answer, requests = tools.chat(digest, question, no_tools_model, collection=IDENT_WEB)
+    sv = services(answer) or {}
+    expected = {"location": 1, "service_area": 0, "undecided": 1, "mentioned": 3, "none": 1}
+    text = answer["text"]
+    check(status == 200 and sv.get("found") == 6 and sv.get("lowerBound") is False and sv.get("perPlace") == expected
+          and sv.get("placeComplete") is False and sv.get("scope") == f"collection {IDENT_WEB}",
+          "own place: 6 providers; located 1 (its imprint), open 1 (an address without a name), named 3 (a directory, a plot, projects), none 1",
+          json.dumps({k: sv.get(k) for k in ("found", "lowerBound", "perPlace", "placeComplete", "placeGaps", "phases")}, ensure_ascii=False))
+    listed = answer["meta"].get("scoutro-sources", [])
+    check(len(requests) == 0 and (answer["meta"].get("scoutro-answer") or {}).get("by") == "server"
+          and answer["meta"].get("scoutro-usage", {}).get("modelCalls") == 0 and "gibt es **6** Anbieter" in text
+          and "Standort in Musterstadt: mindestens **1**" in text and "Bei **1** Anbietern ist der Ortsbezug offen" in text
+          and "Beleg für den Ort: https://www.eins-statik-scoutro-test.de/impressum" in text
+          and listed and listed[0].get("url") == "https://www.eins-statik-scoutro-test.de/"
+          and all(s.get("collection") in (None, IDENT_WEB) for s in listed),
+          "own place: the count is answered by the server without a model request; the place has its own source beside the service's page",
+          f"requests={len(requests)} {text[:900]}")
+    forms = {}
+    for label, args in (("in", {"query": "Tragwerksplanung in Musterstadt"}), ("bare", {"query": "Tragwerksplanung Musterstadt"})):
+        status, answer, requests = tools.chat(digest, "Welche Statiker gibt es?", lambda body, a=args: (
+            ("call", "provider_search", a) if not tools.tool_results(body["messages"]) else ("answer", "SIMULATED")), collection=IDENT_WEB)
+        done = tools.tool_results(requests[-1]["body"]["messages"]) if requests else []
+        forms[label] = done[0][1] if done else {}
+    first = (forms["in"].get("providers") or [{}])[0]
+    check(all(f.get("found") == 6 and f.get("lower_bound") is False and f.get("per_place") == expected for f in forms.values())
+          and forms["in"].get("providers") == forms["bare"].get("providers") and first.get("place") == "location"
+          and first.get("place_source") == "https://www.eins-statik-scoutro-test.de/impressum"
+          and not any(p.get("place") == "location" for p in (forms["in"].get("providers") or [])[1:]),
+          "own place: provider_search with and without \"in\": the same providers, one located with the source of its place",
+          json.dumps({k: {x: v.get(x) for x in ("found", "lower_bound", "per_place")} for k, v in forms.items()})
+          + " " + json.dumps([{x: p.get(x) for x in ("name", "place", "place_source", "place_note")} for p in forms["in"].get("providers") or []],
+                             ensure_ascii=False)[:900])
+    print("OWN PLACE: " + json.dumps({"found": sv.get("found"), "perPlace": sv.get("perPlace"), "placeGaps": sv.get("placeGaps"),
+          "searchMs": sv.get("millis"), "phases": sv.get("phases")}, ensure_ascii=False), flush=True)
+
+
+TWIN_WEB = "twin-web"
+
+
+def two_companies(digest):
+    """11. Two companies on one domain: one offers the service, the other one has the evidenced address or service area in
+    the place. The combination is no local provider: not in the server's count answer, not in what a recommendation is
+    given, not in provider_search. Three such sites (the site's operator with its address in the knowledge graph, an
+    imprint of another company, a service area of another company) and two sites that stay local (one company; two
+    companies of which the one with the address offers the service too)."""
+    stock = [("https://www.elster-bau-scoutro-test.de/", page("Elster Bau GmbH", "Elster Bau GmbH", "www.elster-bau-scoutro-test.de",
+                                                              "Elster Bau GmbH: Hochbau und Schlüsselfertigbau.", "Musterstadt")),
+             ("https://www.elster-bau-scoutro-test.de/partner/finken-statik", plain("Finken Statik GmbH – Tragwerksplanung",
+              "Die Finken Statik GmbH erstellt die Tragwerksplanung für Wohnhäuser. Sitz in Nebenstadt.")),
+             ("https://www.gimpel-haus-scoutro-test.de/leistungen/statik", plain("Habicht Statik GmbH – Tragwerksplanung",
+              "Die Habicht Statik GmbH übernimmt die Tragwerksplanung für Ihr Haus.")),
+             ("https://www.gimpel-haus-scoutro-test.de/impressum", plain("Impressum", "Angaben gemäß § 5 DDG. Gimpel Haus GmbH. Hauptstraße 1,"
+                                                                                       " 12345 Musterstadt.")),
+             ("https://www.kleiber-hof-scoutro-test.de/statik", plain("Kuckuck Statik GmbH – Tragwerksplanung", "Die Kuckuck Statik GmbH plant Tragwerke.")),
+             ("https://www.kleiber-hof-scoutro-test.de/dach", plain("Kleiber Dach GmbH – Dacharbeiten",
+                                                                    "Kleiber Dach GmbH. Einsatzgebiet: Musterstadt und Umgebung.")),
+             ("https://www.meise-statik-scoutro-test.de/leistungen", plain("Tragwerksplanung – Meise Statik GmbH", "Tragwerksplanung für Neubau und Bestand.")),
+             ("https://www.meise-statik-scoutro-test.de/impressum", plain("Impressum", "Meise Statik GmbH. Hauptstraße 1, 12345 Musterstadt.")),
+             ("https://www.sperber-hof-scoutro-test.de/statik", plain("Sperber Statik GmbH – Tragwerksplanung", "Die Sperber Statik GmbH plant Tragwerke.")),
+             ("https://www.sperber-hof-scoutro-test.de/bau", plain("Storch Bau GmbH – Bauen aus einer Hand",
+                                                                   "Die Storch Bau GmbH übernimmt auch die Tragwerksplanung.")),
+             ("https://www.sperber-hof-scoutro-test.de/impressum", plain("Impressum", "Storch Bau GmbH. Hauptstraße 1, 12345 Musterstadt."))]
+    pushed = sum(1 for url, html in stock if tools.push(digest, url, html, TWIN_WEB))
+    check(pushed == len(stock), f"two companies: push {len(stock)} invented pages to {TWIN_WEB}", str(pushed))
+    deadline = tools.time.monotonic() + 300
+    n = 0
+    while tools.time.monotonic() < deadline:
+        status, solr, _ = digest.call("GET", "/solr/select?wt=json&rows=0&q=*:*&fq=" + urllib.parse.quote(f'collection_sxt:"{TWIN_WEB}"'))
+        n = solr.get("response", {}).get("numFound", 0) if isinstance(solr, dict) else 0
+        if n >= len(stock):
+            break
+        tools.time.sleep(1)
+    check(n == len(stock) and wait_entity(digest, "Elster Bau"), "two companies: the pages are searchable and the graph has read the site's operator",
+          str(n))
+    apart = ("elster-bau-scoutro-test.de", "gimpel-haus-scoutro-test.de", "kleiber-hof-scoutro-test.de")
+    local = {"www.meise-statik-scoutro-test.de", "www.sperber-hof-scoutro-test.de"}
+    host = lambda url: urllib.parse.urlparse(url or "").hostname
+    expected = {"location": 2, "service_area": 0, "undecided": 0, "mentioned": 3, "none": 0}
+    question = "Wie viele Anbieter für Tragwerksplanung gibt es in Musterstadt?"
+    status, answer, requests = tools.chat(digest, question, no_tools_model, collection=TWIN_WEB)
+    sv = services(answer) or {}
+    text = answer["text"]
+    listed = sv.get("placeHosts") or {}
+    check(status == 200 and sv.get("found") == 5 and sv.get("lowerBound") is False and sv.get("perPlace") == expected
+          and sv.get("scope") == f"collection {TWIN_WEB}"
+          and {"www." + h for h in listed.get("location") or []} == local and sorted(listed.get("mentioned") or []) == sorted(apart)
+          and not listed.get("service_area") and not listed.get("undecided"),
+          "two companies: 5 providers; located 2 (one company each for service and address), 3 named only (the address or area is another company's)",
+          json.dumps({k: sv.get(k) for k in ("found", "lowerBound", "perPlace", "placeComplete", "placeGaps", "placeHosts", "phases")},
+                     ensure_ascii=False))
+    check(len(requests) == 0 and (answer["meta"].get("scoutro-answer") or {}).get("by") == "server"
+          and answer["meta"].get("scoutro-usage", {}).get("modelCalls") == 0 and "gibt es **5** Anbieter" in text
+          and "Standort in Musterstadt: **2**" in text and "3 nennen Musterstadt nur beiläufig" in text
+          and not any(f"{h}/" in line and "Standort in Musterstadt" in line for h in apart for line in text.splitlines()),
+          "two companies: the count is answered by the server without a model request; none of the three combinations is counted as located",
+          f"requests={len(requests)} {text[:1200]}")
+    # a recommendation: the model is given the hits; of the three sites none as located or serving
+    status, answer, requests = tools.chat(digest, "Welchen Anbieter für Tragwerksplanung in Musterstadt empfiehlst du?", no_tools_model,
+                                          collection=TWIN_WEB)
+    given = next((tools.content_text(m) for m in reversed(requests[-1]["body"]["messages"]) if m.get("role") == "user"), "") if requests else ""
+    entries = ENTRY.findall(given)
+    rec = services(answer) or {}
+    located = {url for number, title, url, body in entries if "Located in Musterstadt" in body or "Serves Musterstadt" in body}
+    wrong = [url for number, title, url, body in entries if any(h in url for h in apart)
+             and ("Located in Musterstadt" in body or "Serves Musterstadt" in body)]
+    noted = [url for number, title, url, body in entries if any(h in url for h in apart) and "another company on the same site" in body]
+    by = {s.get("id"): s.get("url") for s in answer["meta"].get("scoutro-sources", [])}
+    # of the two companies of one site, the one with the address is shown by its own page naming the service
+    check(status == 200 and len(requests) == 1 and rec.get("perPlace") == expected and {host(u) for u in located} == local and not wrong
+          and len(noted) >= 1 and {host(by.get(i)) for i in rec.get("placeNamedBy") or []} == local
+          and "https://www.sperber-hof-scoutro-test.de/bau" in located and not any(h in answer["text"] for h in apart),
+          "two companies: a recommendation is given two located providers; the three combinations are not located, and say whose the address is",
+          json.dumps({"located": sorted(located), "wrong": wrong, "noted": noted, "placeNamedBy": rec.get("placeNamedBy"),
+                      "answer": answer["text"][:200]}, ensure_ascii=False) + " " + given[:1500])
+    forms = {}
+    for label, args in (("in", {"query": "Tragwerksplanung in Musterstadt"}), ("bare", {"query": "Tragwerksplanung Musterstadt"})):
+        status, answer, requests = tools.chat(digest, "Welche Statiker gibt es?", lambda body, a=args: (
+            ("call", "provider_search", a) if not tools.tool_results(body["messages"]) else ("answer", "SIMULATED")), collection=TWIN_WEB)
+        done = tools.tool_results(requests[-1]["body"]["messages"]) if requests else []
+        forms[label] = done[0][1] if done else {}
+    shown = forms["in"].get("providers") or []
+    check(all(f.get("found") == 5 and f.get("lower_bound") is False and f.get("per_place") == expected for f in forms.values())
+          and forms["in"].get("providers") == forms["bare"].get("providers")
+          and {host(p.get("url")) for p in shown if p.get("place") in ("location", "service_area")} == local
+          and all(p.get("place") == "mentioned" and "another company on the same site" in (p.get("place_note") or "") and "entity" not in p
+                  for p in shown if any(h in (p.get("url") or "") for h in apart)),
+          "two companies: provider_search with and without \"in\": the same two located providers; the others with whose the address is",
+          json.dumps({k: {x: v.get(x) for x in ("found", "lower_bound", "per_place")} for k, v in forms.items()})
+          + " " + json.dumps([{x: p.get(x) for x in ("name", "url", "place", "place_source", "place_note")} for p in shown], ensure_ascii=False)[:1500])
+    print("TWO COMPANIES: " + json.dumps({"found": sv.get("found"), "perPlace": sv.get("perPlace"), "placeGaps": sv.get("placeGaps"),
+          "searchMs": sv.get("millis"), "phases": sv.get("phases")}, ensure_ascii=False), flush=True)
 
 
 def main():
@@ -349,7 +607,7 @@ def main():
         process, base = smoke.start_peer(root, port, extra=[
             "scoutro.access.protected=true", "ai.production_models=" + json.dumps(models, separators=(",", ":")),
             *[f"ai.tools.{tool}.enabled=true" for tool in tools.TOOLS],
-            "scoutro.kg.enabled=true", f"scoutro.kg.collections={BAU},other-web", "scoutro.kg.jsonld.enabled=true",
+            "scoutro.kg.enabled=true", f"scoutro.kg.collections={BAU},other-web,{TWIN_WEB}", "scoutro.kg.jsonld.enabled=true",
             f"scoutro.kg.jobs.collections={BAU},other-web"])
         run(base, Client(base, digest=("admin", "yacy")))
     finally:

@@ -2,7 +2,65 @@
 
 Scoutro is an independent community project based on YaCy (GPL-2.0-or-later).
 
-## Unreleased (on 0.14.3-rc.5): the job and provider search find the matching entries by the indexes first
+## 0.14.3-rc.7 / 1.942-scoutro.52-rc.7 — test candidate: a hit belongs to the posting, the employer and the company it is evidenced for (not a release)
+
+On 0.14.3-rc.6, application code `bb6a9cc`. Tool releases are kept; schemas, extractors and stored data unchanged: no
+re-extraction. Candidate notes: docs/SCOUTRO_CANDIDATE_0.14.3-rc.7.md.
+
+### Service and place of one company, not of two on one domain
+
+- Provider search, place: a provider known by pages of its host that name the service is local only when its address or
+  service area is evidenced for the same company. Three cases counted the address of one company for the service of
+  another one on the same domain before: the site's operator with its address in the graph, an imprint of another
+  company, and a service area stated by another company. Now the pages naming the service (at most three per located
+  provider) are asked whom they speak for (`ProviderPlace.speaker`: the company of the title, else the company a
+  sentence names as doing the service); another company's address is named, not counted, a company of a similar name
+  is open, and of two companies the one that has the address and offers the service is the provider. The count answer,
+  what a recommendation is given, and `provider_search` follow.
+- The answer's metadata lists the whole result for a comparison with another count of the same stock:
+  `scoutro-jobsearch` the graph IDs of every posting found (`ids`, at most 500; `idsComplete`) and the addresses of the
+  pages that are hits of a page only (`pageOnlyPages`); `scoutro-servicesearch` the hosts of every provider with a
+  relation to the place, per relation (`placeHosts`, at most 200 each). The model is not given these lists.
+- The measurement stock has pages of several postings (60 pages of eight postings, 20 KB each), added to an existing
+  stock with `SearchScaleFixture <directory> shared`; `SearchScaleBench check` covers them.
+
+### A hit belongs to the posting, the employer and the provider it is evidenced for (134209b)
+
+Found with 0.14.3-rc.6 on a production stock: a page of several postings gave its text hit to its first posting only (and
+an independent count gave it to all of them); "Stellenanzeigen von X" counted a posting of another employer whose page
+named a similar word; five providers counted as located in a town by the address of a plot, of reference projects, of
+companies a directory lists and of another company of a group.
+
+- Job search, text: a text hit belongs to the posting whose part of the page shows the subject (the text after its
+  title up to the next posting's title). Several postings of one address stay apart, records of one posting on its page
+  and the same posting on two addresses count once, and a hit of a page that belongs to no posting is reported apart
+  (`pageOnly`) and raises no count.
+- Job search, employer: "Stellenanzeigen von X" (and the tool's new argument `employer`) counts the postings the graph
+  records X as the employer of; a posting that only names X is a mention (`mentions`), not counted. "Stellen zu X" stays
+  the search by subject.
+- Provider search, place: service and place by the same provider's identity (the entity of the graph, or the declared
+  operator of a host; a facility it operates counts for it). An address on a provider's site is its location only when
+  it is its own (`ProviderPlace`): not a listed company's, a plot's, a project's or a group company's; what cannot be
+  attributed is open (`undecided`). The page that evidences the place is given beside the page naming the service
+  (`place_source`).
+- The server's count answers, `job_search`, `provider_search` and the model's notes say what was not counted.
+- New read-only graph queries (`KgReader.siteOperators`, `factsInto`, `statementPages`); no schema, graph or index change.
+
+## 0.14.3-rc.6 / 1.942-scoutro.52-rc.6 — test candidate: the job and provider search by the indexes first, the server's count answer, the open relation to the place (not a release)
+
+On 0.14.3-rc.5, application code `82997f8`. Tool releases are kept; schemas, extractors and stored data unchanged: no
+re-extraction. Candidate notes: docs/SCOUTRO_CANDIDATE_0.14.3-rc.6.md.
+
+### The provider search keeps an open relation to the place apart
+
+- When more providers name the place than the search reads (120 providers, 3 pages each) or its time budget runs out in
+  the place step, a provider whose pages naming the place were not all read is now **open** (`undecided`) instead of
+  "only mentions the place". The count of providers stays complete (`lowerBound` concerns it alone); the relation to
+  the place has its own reasons (`placeGaps`, `placeComplete`), and the numbers located and serving are then lower
+  bounds. The server's count answer, `provider_search` (`place_complete`, `place_gaps`) and the model's note say this
+  apart. Providers of the graph and those with the most pages naming the service are read first.
+
+### The job and provider search find the matching entries by the indexes first
 
 Found on a production-size stock with rc.5 (6,844 postings, 275,134 pages): every search ended at its 6 s budget. The job
 search had read 1,250 postings with all their facts and evidence excerpts and no longer loaded the name hits it had

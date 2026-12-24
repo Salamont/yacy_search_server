@@ -4,6 +4,7 @@ package net.yacy.ai.rag;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -162,6 +163,12 @@ public class ChatToolsTest {
     /** One invented page: in the search corpus and, through the extractors and the publisher, in the graph. */
     private void page(final String id, final String url, final String collection, final String title, final String jsonld, final String text)
             throws Exception {
+        page(id, url, collection, title, List.of(jsonld), text);
+    }
+
+    /** A page with several structured records (an overview of several postings). */
+    private void page(final String id, final String url, final String collection, final String title, final List<String> jsonld, final String text)
+            throws Exception {
         final String host = java.net.URI.create(url).getHost();
         this.pages.add(new RagCandidate(url, title, "", text, host, List.of(collection), this.pages.size()));
         final ExtractContext ctx = new ExtractContext(KgVocabularies.get(), Set.of(), true, true, List.of(collection));
@@ -176,7 +183,7 @@ public class ChatToolsTest {
         d.inputHash = new byte[16];
         d.collections = List.of(collection);
         final Extraction ex = new Extraction(300);
-        new JsonLdExtractor(200).extract(List.of(jsonld), d.url, d.host, "de", ex, ctx);
+        new JsonLdExtractor(200).extract(jsonld, d.url, d.host, "de", ex, ctx);
         new RuleExtractor(200, 65536).extract(text, d.url, d.host, "de", ex, ctx, List.of(), List.of());
         final Publisher.Row cur = this.store.read(c -> Publisher.row(c, d.docId));
         d.solrVersion = ++this.version;
@@ -850,7 +857,8 @@ public class ChatToolsTest {
         biber("BIBS07host03", "partner/senior-berater-finance", "SENIOR BERATER (M/W/D) FINANCE", "", "Stellenangebot.");
         final ToolContext chat = chat("alpha-web");
         final JobSearch.Result result = JobSearch.run(chat, JobSearch.plan("Zeige alle Stellenanzeigen von Biber"));
-        assertEquals(List.of("Biber"), result.plan.criteria());
+        assertEquals("the employer is no subject", List.of(), result.plan.criteria());
+        assertEquals("Biber", result.plan.employer());
         assertTrue(result.gaps.toString(), result.complete);
         assertEquals("the records that match", 7, result.records);
         assertEquals("the postings: the one on two pages once", 6, result.found);
@@ -869,8 +877,165 @@ public class ChatToolsTest {
         assertEquals(6, tool.getInt("found"));
         assertEquals(7, tool.getInt("records"));
         final String answer = QuestionKind.countOfJobs("Wie viele Stellenanzeigen von Biber gibt es?", result, built.sources, chat);
-        assertTrue(answer, answer.contains("gibt es **6** Stellenanzeigen zu Biber") && answer.contains("7 Datensätze passen; 1 davon ist dieselbe"));
+        assertTrue(answer, answer.contains("gibt es **6** Stellenanzeigen mit Biber als Arbeitgeber") && answer.contains("7 Datensätze passen; 1 davon ist dieselbe"));
         assertTrue(answer, answer.contains("[1]") && answer.contains("[6]") && !answer.contains("[7]"));
+    }
+
+    /** One posting record of a page with several: its title and a short description, an employer or none. */
+    private static String record(final String title, final String organization) {
+        return "{\"@type\":\"JobPosting\",\"title\":\"" + title + "\",\"description\":\"Stellenangebot in Vollzeit.\""
+                + (organization == null ? "" : ",\"hiringOrganization\":" + organization) + "}";
+    }
+
+    /**
+     * A text hit belongs to the posting whose part of the page shows the subject. Several postings of one address stay
+     * apart; a posting on two addresses counts once; what a page of several postings says outside every posting's part is a
+     * hit of the page and raises no count.
+     */
+    @Test
+    public void aTextHitBelongsToThePostingOfItsPartOfThePage() throws Exception {
+        final String host = "https://www.biber-messtechnik.example/";
+        // 1. an overview with a matching and a non-matching posting: only the one whose part names the subject
+        page("BIBO01host03", host + "karriere/uebersicht", "alpha-web", "Offene Stellen", List.of(record("Monteur (m/w/d) Anlagenbau", BIBER),
+                record("Buchhalter (m/w/d) Zentrale", BIBER)), "Offene Stellen bei uns. Monteur (m/w/d) Anlagenbau. Sie nehmen Anlagen in Betrieb"
+                + " und prüfen sie mit Kalibrierung vor Ort. Buchhalter (m/w/d) Zentrale. Sie buchen Kreditoren und Debitoren.");
+        // 2. an overview whose text names the subject outside every posting's part: a hit of the page, of no posting
+        page("BIBO02host03", host + "karriere/logistik", "alpha-web", "Stellen in der Logistik", List.of(record("Lagerist (m/w/d) Halle 2", BIBER),
+                record("Fahrer (m/w/d) Nahverkehr", BIBER)), "Biber ist bekannt für Kalibrierung. Unsere Stellen in der Logistik: Lagerist (m/w/d)"
+                + " Halle 2. Sie kommissionieren Ware. Fahrer (m/w/d) Nahverkehr. Sie liefern Geräte aus.");
+        // 3. the same posting on two addresses, the subject only in the text of both: two records, one posting
+        biber("BIBO03host03", "jobs/pruefer", "Prüfer (m/w/d) Wareneingang", "", "Sie übernehmen die Kalibrierung der Messmittel.");
+        biber("BIBO04host03", "karriere/pruefer-wareneingang", "Prüfer (m/w/d) Wareneingang", "", "Sie übernehmen die Kalibrierung der Messmittel.");
+        // 4. two records of one posting on its page (its heading and its structured data name it differently): one posting
+        page("BIBO05host03", host + "jobs/planer", "alpha-web", "Planer Hochbau (m/w/d)", List.of(record("Planer (m/w/d)", BIBER),
+                record("Planer Hochbau (m/w/d)", BIBER)), "Wir suchen Verstärkung. Aufgaben: Kalibrierung der Vermessungsgeräte und Planung.");
+        // 5. two different postings of one address, each showing the subject in its own part: two postings
+        page("BIBO06host03", host + "karriere/labor", "alpha-web", "Stellen im Labor", List.of(record("Laborant (m/w/d) Chemie", BIBER),
+                record("Laborant (m/w/d) Physik", BIBER)), "Laborant (m/w/d) Chemie. Kalibrierung der Waagen gehört dazu. Laborant (m/w/d) Physik."
+                + " Kalibrierung der Sensoren gehört dazu.");
+        // 6. an overview with a posting that shows the subject in its title and one that does not show it at all
+        page("BIBO07host03", host + "karriere/technik", "alpha-web", "Stellen in der Technik", List.of(record("Kalibrierung Techniker (m/w/d) Nord", BIBER),
+                record("Empfang (m/w/d) Zentrale", BIBER)), "Kalibrierung Techniker (m/w/d) Nord. Sie arbeiten im Außendienst. Empfang (m/w/d) Zentrale."
+                + " Sie begrüßen unsere Gäste.");
+        final ToolContext chat = new ToolContext("alpha-web", true, (concepts, query, c, count) -> new ArrayList<>(), graph(), 16000, "test")
+                .withIndex(index());
+        final JobSearch.Result r = JobSearch.run(chat, JobSearch.plan("Wie viele Stellenanzeigen zu Kalibrierung gibt es?"));
+        assertTrue(r.gaps.toString(), r.complete);
+        final java.util.Set<String> titles = new java.util.TreeSet<>();
+        final JobSearch.Built all = JobSearch.format(r, 1, JobSearch.ALL_SHOWN, chat.scopeLabel(), false);
+        for (final JobSearch.Job job : r.jobs) titles.add(job.title);
+        // Monteur; Prüfer once; Planer once; both Laboranten; the Techniker by its title: six postings of eight records
+        assertEquals(titles.toString(), 6, r.found);
+        assertEquals(8, r.records);
+        assertEquals("the logistics overview: a hit of the page only", 1, r.pageOnly);
+        assertTrue(titles.toString(), titles.contains("Monteur (m/w/d) Anlagenbau") && titles.contains("Laborant (m/w/d) Chemie")
+                && titles.contains("Laborant (m/w/d) Physik") && titles.contains("Kalibrierung Techniker (m/w/d) Nord"));
+        for (final String not : new String[] {"Buchhalter", "Lagerist", "Fahrer", "Empfang"}) {
+            assertFalse(not + " " + titles, titles.stream().anyMatch(t -> t.startsWith(not)));
+        }
+        // the excerpt of a posting of an overview is its own part of the page
+        final JobSearch.Job monteur = r.jobs.stream().filter(j -> j.title.startsWith("Monteur")).findFirst().get();
+        assertTrue(monteur.excerpt, monteur.excerpt.contains("kalibrierung") && !monteur.excerpt.contains("kreditoren"));
+        assertEquals(1, all.meta.getInt("pageOnly"));
+        // the whole list for a comparison: every posting found by its ID, and the page that is a hit of the page only
+        assertEquals(all.meta.toString(), r.found, all.meta.getJSONArray("ids").length());
+        assertTrue(all.meta.getBoolean("idsComplete"));
+        assertEquals(new JSONArray(r.ids).toString(), all.meta.getJSONArray("ids").toString());
+        assertEquals(1, all.meta.getJSONArray("pageOnlyPages").length());
+        assertEquals(host + "karriere/logistik", all.meta.getJSONArray("pageOnlyPages").getString(0));
+        // the server's count answer and the tool say the same, and name what was not counted
+        final String answer = QuestionKind.countOfJobs("Wie viele Stellenanzeigen zu Kalibrierung gibt es?", r, all.sources, chat);
+        assertTrue(answer, answer.contains("gibt es **6** Stellenanzeigen zu Kalibrierung") && answer.contains("8 Datensätze passen; 2 davon sind dieselben"));
+        assertTrue(answer, answer.contains("Auf 1 Seite mit mehreren Anzeigen kommt das Thema vor") && answer.contains("nicht mitgezählt"));
+        final JSONObject tool = call(new ToolContext("alpha-web", true, (concepts, query, c, count) -> new ArrayList<>(), graph(), 16000, "test")
+                .withIndex(index()), "job_search", "{\"query\":\"Kalibrierung\"}");
+        assertEquals(tool.toString(), 6, tool.getInt("found"));
+        assertEquals(8, tool.getInt("records"));
+        assertEquals(1, tool.getInt("pages_not_attributed"));
+        // the parts of a page, directly: a title of words about jobs only has no part of its own
+        final String[] parts = JobSearch.attribute("Karriere bei uns: Kalibrierung ist unser Fach. Stellenangebote. Monteur (m/w/d). Sie montieren."
+                + " Techniker (m/w/d) Labor. Kalibrierung der Geräte.", List.of("Karriere", "Stellenangebote", "Monteur (m/w/d)", "Techniker (m/w/d) Labor"),
+                f -> f.contains("kalibrierung"), "kalibrierung");
+        assertNull(parts[0]);
+        assertNull(parts[1]);
+        assertNull(parts[2]);
+        assertTrue(parts[3], parts[3] != null && parts[3].contains("kalibrierung der gerate"));
+    }
+
+    /**
+     * "Stellenanzeigen von X" counts the postings the graph records X as the employer of; a posting that names X in its
+     * text (or a similar name) is a mention and is not counted. "Stellenanzeigen zu X" stays the search by subject.
+     */
+    @Test
+    public void thePostingsOfAnEmployerAreThoseTheGraphRecordsItFor() throws Exception {
+        final String[] fields = {"Finance", "Controlling", "Treasury", "Logistik", "Vertrieb", "Einkauf"};
+        for (int i = 0; i < fields.length; i++) {
+            biber("BIBE0" + i + "host03", "karriere/" + fields[i].toLowerCase(), "Senior Berater (m/w/d) " + fields[i], "", "Stellenangebot.");
+        }
+        // the same posting on a second page: the seventh record
+        biber("BIBE07host03", "partner/senior-berater-finance", "SENIOR BERATER (M/W/D) FINANCE", "", "Stellenangebot.");
+        // a posting of another employer whose page names a network of a similar name, and one that names the employer itself
+        page("ALPE01host01", "https://www.tapir-consulting.example/ueber-uns", "alpha-web", "Plattform Architekt (m/w/d)",
+                posting("Plattform Architekt (m/w/d)", "Sie entwerfen Plattformen.", TAPIR),
+                "Plattform Architekt (m/w/d). Das Biber18 in Musterstadt vernetzt Startups; wir sind Partner im Biber18.");
+        page("ALPE02host01", "https://www.tapir-consulting.example/karriere/projektleiter", "alpha-web", "Projektleiter (m/w/d) Kundenprojekte",
+                posting("Projektleiter (m/w/d) Kundenprojekte", "Sie leiten Projekte.", TAPIR),
+                "Projektleiter (m/w/d) Kundenprojekte. Sie arbeiten in Projekten bei Kunden wie Biber Messtechnik.");
+        // a posting without a recorded employer on the employer's own host: not counted, the graph records no employer
+        page("BIBE08host03", "https://www.biber-messtechnik.example/karriere/initiativ", "alpha-web", "Initiativbewerbung (m/w/d)",
+                record("Initiativbewerbung (m/w/d)", null), "Initiativbewerbung (m/w/d). Bewerben Sie sich bei Biber.");
+        final java.util.function.Supplier<ToolContext> chat = () -> new ToolContext("alpha-web", true, (concepts, query, c, count) -> new ArrayList<>(),
+                graph(), 16000, "test").withIndex(index());
+        // the plan: an employer after "von" or "bei", never a word about jobs or a kind of company
+        assertEquals("Biber", JobSearch.plan("Wie viele Stellenanzeigen von Biber gibt es?").employer());
+        assertEquals("Biber Messtechnik", JobSearch.plan("Welche Stellen gibt es bei der Firma Biber Messtechnik?").employer());
+        assertEquals("Biber", JobSearch.plan("Zeige Stellenanzeigen zu Kalibrierung von Biber.").employer());
+        assertEquals(List.of("Kalibrierung"), JobSearch.plan("Zeige Stellenanzeigen zu Kalibrierung von Biber.").criteria());
+        assertNull(JobSearch.plan("Welche Stellenanzeigen gibt es zu Java und ML bei Beratungsunternehmen mit Prozessrobotik?").employer());
+        assertNull(JobSearch.plan("Wie viele Stellenanzeigen zu Biber gibt es?").employer());
+        assertNull(JobSearch.plan("Anzahl von Java-Stellen").employer());
+        final String question = "Wie viele Stellenanzeigen von Biber gibt es?";
+        final ToolContext context = chat.get();
+        final JobSearch.Result r = JobSearch.run(context, JobSearch.plan(question));
+        assertTrue(r.gaps.toString(), r.complete);
+        assertEquals("the records of the employer", 7, r.records);
+        assertEquals("its postings, the one on two pages once", 6, r.found);
+        for (final JobSearch.Job job : r.jobs) assertEquals(job.title, "Biber Messtechnik GmbH", job.employer);
+        assertTrue("the postings that only name it: " + r.mentions, r.mentions >= 2);
+        final JobSearch.Built built = JobSearch.format(r, 1, JobSearch.ALL_SHOWN, context.scopeLabel(), false);
+        assertEquals("Biber", built.meta.getString("employer"));
+        assertEquals(r.mentions, built.meta.getInt("mentions"));
+        assertFalse(built.text, built.text.contains("Plattform Architekt") || built.text.contains("Projektleiter") || built.text.contains("Initiativ"));
+        final String answer = QuestionKind.countOfJobs(question, r, built.sources, context);
+        assertTrue(answer, answer.contains("gibt es **6** Stellenanzeigen mit Biber als Arbeitgeber") && answer.contains("7 Datensätze passen"));
+        assertTrue(answer, answer.contains("weitere Anzeigen nennen Biber, ohne dass Biber als Arbeitgeber erfasst ist") && answer.contains("nicht mitgezählt"));
+        // the tool: the wording with "von" and the argument "employer" search the same
+        final JSONObject byWords = call(chat.get(), "job_search", "{\"query\":\"Stellenanzeigen von Biber\"}");
+        final JSONObject byArgument = call(chat.get(), "job_search", "{\"query\":\"Stellenanzeigen\",\"employer\":\"Biber\"}");
+        for (final JSONObject t : new JSONObject[] {byWords, byArgument}) {
+            assertEquals(t.toString(), 6, t.getInt("found"));
+            assertEquals(7, t.getInt("records"));
+            assertEquals("Biber", t.getString("employer"));
+            assertEquals(r.mentions, t.getInt("mentions_not_counted"));
+            assertFalse(t.toString(), t.toString().contains("Plattform Architekt") || t.toString().contains("Initiativ"));
+        }
+        assertEquals(byWords.getJSONArray("postings").toString(), byArgument.getJSONArray("postings").toString());
+        // a similar name is no employer either: nothing for "Biber18"
+        final JobSearch.Result other = JobSearch.run(chat.get(), JobSearch.plan("Stellenanzeigen von Biber18"));
+        assertEquals(0, other.found);
+        assertEquals("the posting that names the network", 1, other.mentions);
+        // the search by subject is kept: every posting that shows the word, by its employer, its title or its text
+        final JobSearch.Result subject = JobSearch.run(chat.get(), JobSearch.plan("Wie viele Stellenanzeigen zu Biber gibt es?"));
+        assertEquals(List.of("Biber"), subject.plan.criteria());
+        assertTrue(subject.found + " " + r.found, subject.found >= r.found + 2);
+        // an employer and a subject: the employer's postings that show the subject
+        final JobSearch.Result both = JobSearch.run(chat.get(), JobSearch.plan("Zeige Stellenanzeigen zu Treasury von Biber."));
+        assertEquals(1, both.found);
+        assertEquals("Senior Berater (m/w/d) Treasury", both.jobs.get(0).title);
+        // the model's note names the employer and what is not counted
+        final String note = net.yacy.ai.PromptGuard.jobSearchNote(r.found, 6, r.gaps, r.searched, r.plan.criteria(), "collection alpha-web",
+                r.plan.employer(), r.mentions, r.pageOnly);
+        assertTrue(note, note.contains("postings of the employer Biber") && note.contains("not counted"));
     }
 
     @Test
@@ -963,6 +1128,396 @@ public class ChatToolsTest {
         // every cited number is a source of the answer
         final JSONObject check = RagCitations.check(de, built.sources);
         assertEquals(check.toString(), 0, check.getJSONArray("invalid").length());
+    }
+
+    /** A page of the direct index only (nothing of it in the graph). */
+    private void indexPage(final String url, final String collection, final String title, final String text) {
+        this.pages.add(new RagCandidate(url, title, "", text, java.net.URI.create(url).getHost(), List.of(collection), this.pages.size()));
+    }
+
+    /**
+     * More providers name the place than the search reads ({@link ServiceSearch#PLACE_HOSTS}): the total stands, the numbers
+     * located and serving are lower bounds, and a provider whose pages naming the place were not all read is open, not a
+     * mere mention. The same for the server's count answer and for provider_search, with and without "in".
+     */
+    @Test
+    public void moreProvidersNamingThePlaceThanReadLeaveTheirRelationOpen() throws Exception {
+        final String c = "gamma-web";
+        // an office located in the place and one serving it, each with two pages naming the service
+        indexPage("https://www.statik-am-ort.example/", c, "Statikbüro am Ort", "Tragwerksplanung und Statik für Wohnhäuser.");
+        indexPage("https://www.statik-am-ort.example/kontakt", c, "Kontakt", "Tragwerksplanung. Statikbüro am Ort, Hauptstraße 1, 12345 Musterstadt.");
+        indexPage("https://www.statik-umland.example/", c, "Statikbüro Umland", "Tragwerksplanung für Wohnhäuser.");
+        indexPage("https://www.statik-umland.example/gebiet", c, "Gebiet", "Tragwerksplanung. Einsatzgebiet: Musterstadt und Umgebung.");
+        // one office with three pages naming the service and five naming the place in passing: more than are read of it
+        for (int i = 0; i < 5; i++) {
+            indexPage("https://www.statik-viele.example/projekt-" + i, c, "Projekt " + i, (i < 3 ? "Tragwerksplanung. " : "")
+                    + "Ein Wohnhaus, die Bauherren kommen aus Musterstadt.");
+        }
+        // 130 house galleries: one page each naming the service and the place in passing
+        for (int i = 0; i < 130; i++) {
+            indexPage(String.format("https://www.galerie-%03d.example/", i), c, "Hausgalerie " + i,
+                    "Ein Einfamilienhaus aus Musterstadt. Die Tragwerksplanung kam vom Architekten.");
+        }
+        // two offices that never name the place
+        indexPage("https://www.statik-fern-a.example/", c, "Statikbüro Fern A", "Tragwerksplanung in Neustadt.");
+        indexPage("https://www.statik-fern-b.example/", c, "Statikbüro Fern B", "Tragwerksplanung in Neustadt.");
+        final String question = "Wie viele Anbieter für Tragwerksplanung gibt es in Musterstadt?";
+        final ToolContext chat = chat(c);
+        final ServiceSearch.Result r = ServiceSearch.run(chat, ServiceSearch.plan(question), List.of());
+        // the total: every provider once, complete
+        assertEquals(r.searched.toString(), 135, r.found);
+        assertFalse(r.gaps.toString(), r.lowerBound());
+        // the place: 133 name it; 120 are read (the offices first), 13 galleries are not; the office with five pages naming
+        // the place is read in part; both are open, not mentions
+        assertTrue(r.placeOpen());
+        assertEquals(13, r.placeUnread);
+        assertEquals(1, r.placePartly);
+        assertFalse(r.placeOutOfTime);
+        assertEquals(Integer.valueOf(1), r.perPlace.get(ServiceSearch.AT_PLACE));
+        assertEquals(Integer.valueOf(1), r.perPlace.get(ServiceSearch.SERVES_PLACE));
+        assertEquals(Integer.valueOf(14), r.perPlace.get(ServiceSearch.UNDECIDED_PLACE));
+        assertEquals(Integer.valueOf(117), r.perPlace.get(ServiceSearch.MENTIONS_PLACE));
+        assertEquals(Integer.valueOf(2), r.perPlace.get(ServiceSearch.NO_PLACE));
+        assertEquals(14, r.undecided());
+        assertEquals("Statikbüro am Ort", r.providers.get(0).name);
+        assertEquals(ServiceSearch.AT_PLACE, r.providers.get(0).place);
+        assertEquals(ServiceSearch.SERVES_PLACE, r.providers.get(1).place);
+        assertEquals(ServiceSearch.UNDECIDED_PLACE, r.providers.get(2).place);
+        // the server's count answer: the total on its own, the located and serving at least, the open ones with the reason
+        final ServiceSearch.Built built = ServiceSearch.format(r, 1, 9000, chat.scopeLabel(), false);
+        assertFalse(built.meta.getBoolean("placeComplete"));
+        assertTrue(built.text, built.text.contains("not all of them were read"));
+        final String de = QuestionKind.countOfProviders(question, r, built.sources, chat);
+        assertTrue(de, de.startsWith("In der Collection gamma-web gibt es **135** Anbieter für Tragwerksplanung"));
+        assertTrue(de, de.contains("Diese Gesamtzahl ist vollständig") && !de.contains("Untergrenze"));
+        assertTrue(de, de.contains("Mit belegtem Standort in Musterstadt: mindestens **1**, mit Musterstadt als Einsatzgebiet: mindestens **1**"));
+        assertTrue(de, de.contains("Bei **14** Anbietern ist der Ortsbezug offen"));
+        assertTrue(de, de.contains("die Seiten von 13 Anbietern, die Musterstadt nennen, wurden nicht gelesen (Höchstgrenze von 120"));
+        assertTrue(de, de.contains("1 Anbieter hat mehr als 3 Seiten zu Musterstadt"));
+        assertTrue(de, de.contains("117 nennen Musterstadt nur beiläufig") && de.contains("2 zeigen keinen Bezug zu Musterstadt"));
+        assertTrue(de, de.contains("(Ortsbezug offen) [3]"));
+        final String en = QuestionKind.countOfProviders("How many providers of Tragwerksplanung are there?", r, built.sources, chat);
+        assertTrue(en, en.contains("This total is complete") && en.contains("at least **1**") && en.contains("For **14** providers the relation is open"));
+        // the model's note says the same
+        final String note = net.yacy.ai.PromptGuard.serviceSearchNote(r.found, built.sources.size(), r.gaps, r.searched, r.plan.place,
+                List.of(1, 2), chat.scopeLabel(), r.undecided(), r.placeGaps);
+        assertTrue(note, note.contains("it is open for 14 providers") && note.contains("found 135 providers") && !note.contains("at least 135"));
+        // provider_search in the same request: the same result; in a new request with and without "in": the same numbers
+        final JSONObject reused = call(chat, "provider_search", "{\"query\":\"Tragwerksplanung in Musterstadt\"}");
+        assertTrue(reused.toString(), reused.optBoolean("reused"));
+        final String[] queries = {"Tragwerksplanung in Musterstadt", "Tragwerksplanung Musterstadt"};
+        for (final JSONObject t : new JSONObject[] {reused, call(chat(c), "provider_search", "{\"query\":\"" + queries[0] + "\"}"),
+                call(chat(c), "provider_search", "{\"query\":\"" + queries[1] + "\"}")}) {
+            assertEquals(t.toString(), 135, t.getInt("found"));
+            assertFalse(t.getBoolean("lower_bound"));
+            assertFalse(t.getBoolean("place_complete"));
+            assertEquals(new JSONObject(r.perPlace).toString(), t.getJSONObject("per_place").toString());
+            assertEquals(r.placeGaps.size(), t.getJSONArray("place_gaps").length());
+            assertTrue(t.getString("note"), t.getString("note").contains("open for 14 providers"));
+        }
+        // below the limit nothing is open: a collection with fewer providers naming the place
+        final ServiceSearch.Result few = ServiceSearch.run(chat("alpha-web"), ServiceSearch.plan("Wie viele Anbieter für Tragwerksplanung gibt es in Musterstadt?"),
+                List.of());
+        assertFalse(few.placeGaps.toString(), few.placeOpen());
+        assertEquals(Integer.valueOf(0), few.perPlace.getOrDefault(ServiceSearch.UNDECIDED_PLACE, 0));
+    }
+
+    /**
+     * Service and place belong to the same provider. An address in the place on a provider's site is its location only
+     * when it is the provider's own: not the address of a company a directory lists, of a plot, of a reference project or
+     * of another company of a group. What cannot be attributed is open. The answer names the page that evidences the place
+     * beside the page that names the service. The same for the server's count answer and provider_search.
+     */
+    @Test
+    public void thePlaceOfAProviderIsItsOwnAddressOrArea() throws Exception {
+        final String c = "alpha-web";
+        // A: its own address on its imprint, the service on its home page (the index only)
+        indexPage("https://www.statik-eins.example/", c, "Statikbüro Eins", "Tragwerksplanung für Wohnhäuser und Hallen.");
+        indexPage("https://www.statik-eins.example/impressum", c, "Impressum", "Angaben gemäß § 5 DDG. Hauptstraße 1, 12345 Musterstadt. Telefon 01234 5678.");
+        // B: a directory: the addresses in the place are those of the companies it lists
+        indexPage("https://www.bauverzeichnis.example/nordstadt", c, "Bauunternehmen in Nordstadt » Fachbetriebe",
+                "Muss der Bauunternehmer einen Statiker hinzuziehen? Fragen Sie nach der Tragwerksplanung.");
+        indexPage("https://www.bauverzeichnis.example/musterstadt-region", c, "Bauunternehmen der Region » Fachbetriebe",
+                "Karl Beispiel (1 Bewertung). Offen für Aufträge. Kringsweg 12, 12345 Musterstadt. Profil ansehen. Berta Muster GmbH (5 Bewertungen)."
+                + " Hafenweg 3, 12345 Musterstadt. Profil ansehen. Anton Bau. Ring 5, 54321 Nebenstadt. Dora Hochbau. Weg 9, 55555 Oststadt."
+                + " Emil Tiefbau. Allee 1, 44444 Weststadt.");
+        // C: a builder of houses: the place is a plot for sale
+        indexPage("https://www.hausbau-zwei.example/", c, "Hausbau Zwei", "Erst die Statik, dann der Grundriss: Tragwerksplanung inklusive.");
+        indexPage("https://www.hausbau-zwei.example/service/grundstuecksboerse", c, "Freie Grundstücke finden",
+                "12345 Musterstadt. Grundstücksgröße: ab 2500 m². Begehrte Wohnlage. 54321 Nebenstadt. Grundstücksgröße: ab 480 m².");
+        // D: a contractor: the place is the address of reference projects
+        indexPage("https://www.hochbau-drei.example/hochbau", c, "Hochbau in Nebenstadt – Drei GmbH",
+                "Mit den von Ihnen beauftragten Architekten und Statikern arbeiten wir Hand in Hand. Tragwerksplanung auf Wunsch.");
+        indexPage("https://www.hochbau-drei.example/referenzen", c, "Referenzen", "Unsere Bauvorhaben. Supermarkt-Filiale – 12345 Musterstadt-Süd."
+                + " Mehrfamilienhaus – 12345 Musterstadt.");
+        // E: a group: the graph knows the provider (its seat elsewhere), the address in the place is another company's of the group
+        page("ALPG01host11", "https://www.kranich-dach.example/", c, "Kranich Dach GmbH", "{\"@type\":\"Organization\",\"name\":\"Kranich Dach GmbH\","
+                + "\"url\":\"https://www.kranich-dach.example/\",\"address\":{\"@type\":\"PostalAddress\",\"streetAddress\":\"Werkstraße 16\","
+                + "\"postalCode\":\"54321\",\"addressLocality\":\"Nebenstadt\"}}", "Kranich Dach GmbH. Zur Kranich Gruppe gehört Kranich Plan mit"
+                + " Statikern und Tragwerksplanung.");
+        indexPage("https://www.kranich-dach.example/standorte/sued", c, "Standort Süd", "Unser Standort im Süden. Kranich Dach Süd GmbH. Hafenstraße 3."
+                + " 12345 Musterstadt. Telefon 01234 99.");
+        // F: a provider with a facility it operates in the place (the graph records both and their relation)
+        page("ALPG02host12", "https://www.specht-statik.example/", c, "Specht Statik GmbH", "{\"@type\":\"Organization\",\"name\":\"Specht Statik GmbH\","
+                + "\"url\":\"https://www.specht-statik.example/\",\"address\":{\"@type\":\"PostalAddress\",\"streetAddress\":\"Am Wald 2\","
+                + "\"postalCode\":\"54321\",\"addressLocality\":\"Nebenstadt\"},\"department\":{\"@type\":\"LocalBusiness\",\"name\":\"Specht Statik"
+                + " Büro Musterstadt\",\"address\":{\"@type\":\"PostalAddress\",\"streetAddress\":\"Ring 2\",\"postalCode\":\"12345\","
+                + "\"addressLocality\":\"Musterstadt\"}}}", "Specht Statik GmbH: Tragwerksplanung und Statik für Wohnhäuser.");
+        // G: a provider the graph knows, its own name at the address on its contact page
+        page("ALPG03host13", "https://www.uhu-tragwerk.example/", c, "Uhu Tragwerk GmbH", "{\"@type\":\"Organization\",\"name\":\"Uhu Tragwerk GmbH\","
+                + "\"url\":\"https://www.uhu-tragwerk.example/\"}", "Uhu Tragwerk GmbH: Tragwerksplanung für Neubau und Bestand.");
+        indexPage("https://www.uhu-tragwerk.example/so-finden-sie-uns", c, "So finden Sie uns", "Uhu Tragwerk GmbH. Lindenallee 7. 12345 Musterstadt."
+                + " Unsere Zweigstelle: 54321 Nebenstadt.");
+        // H: a service area on its own page
+        indexPage("https://www.fuchs-statik.example/", c, "Fuchs Statik", "Tragwerksplanung und Statik. Einsatzgebiet: Musterstadt und Umgebung.");
+        // I: an address in the place without a name, on a page that is no contact page: open
+        indexPage("https://www.dachs-planung.example/", c, "Dachs Planung", "Tragwerksplanung für Umbauten.");
+        indexPage("https://www.dachs-planung.example/aktuelles", c, "Aktuelles", "Tag der offenen Tür: Marktplatz 5, 12345 Musterstadt. Im Herbst"
+                + " in 54321 Nebenstadt.");
+        // J: no relation to the place
+        indexPage("https://www.igel-statik.example/", c, "Igel Statik", "Tragwerksplanung in Nebenstadt.");
+        final String question = "Wie viele Anbieter für Tragwerksplanung gibt es in Musterstadt?";
+        final ToolContext chat = chat(c);
+        final ServiceSearch.Result r = ServiceSearch.run(chat, ServiceSearch.plan(question), List.of());
+        final java.util.Map<String, ServiceSearch.Provider> byHost = new java.util.TreeMap<>();
+        final ServiceSearch.Result everything = ServiceSearch.run(chat(c), ServiceSearch.plan(question), List.of(), System::currentTimeMillis, 60_000L);
+        assertEquals(r.searched.toString(), 10, r.found);
+        assertFalse(r.gaps.toString(), r.lowerBound());
+        assertEquals(new JSONObject(r.perPlace).toString(), new JSONObject(everything.perPlace).toString());
+        // every provider, not only the six shown: the tool of a wide context gives the first six, the rest by the categories
+        assertEquals(r.perPlace.toString(), Integer.valueOf(3), r.perPlace.get(ServiceSearch.AT_PLACE)); // A, F, G
+        assertEquals(Integer.valueOf(1), r.perPlace.get(ServiceSearch.SERVES_PLACE)); // H
+        assertEquals(Integer.valueOf(2), r.perPlace.get(ServiceSearch.UNDECIDED_PLACE)); // E, I
+        assertEquals(Integer.valueOf(3), r.perPlace.get(ServiceSearch.MENTIONS_PLACE)); // B, C, D
+        assertEquals(Integer.valueOf(1), r.perPlace.get(ServiceSearch.NO_PLACE)); // J
+        assertTrue(r.placeOpen());
+        assertEquals(2, r.placeUnattributed);
+        assertEquals(0, r.placeUnread + r.placePartly);
+        for (final ServiceSearch.Provider p : r.providers) byHost.put(p.host, p);
+        // the located ones first, each with the page that evidences the place beside the page naming the service
+        final ServiceSearch.Provider eins = byHost.get("statik-eins.example");
+        assertEquals(ServiceSearch.AT_PLACE, eins.place);
+        assertEquals("https://www.statik-eins.example/", eins.url());
+        assertEquals("https://www.statik-eins.example/impressum", eins.placeSource);
+        final ServiceSearch.Provider specht = byHost.get("specht-statik.example");
+        assertEquals(ServiceSearch.AT_PLACE, specht.place);
+        assertTrue(specht.placeEvidence, specht.placeEvidence.contains("its facility Specht Statik Büro Musterstadt"));
+        assertEquals("https://www.specht-statik.example/", specht.placeSource);
+        final ServiceSearch.Provider uhu = byHost.get("uhu-tragwerk.example");
+        assertEquals(ServiceSearch.AT_PLACE, uhu.place);
+        assertEquals("Uhu Tragwerk GmbH", uhu.name);
+        assertEquals("https://www.uhu-tragwerk.example/so-finden-sie-uns", uhu.placeSource);
+        assertEquals(ServiceSearch.SERVES_PLACE, byHost.get("fuchs-statik.example").place);
+        // the group: open, and the answer says whose address it is
+        final ServiceSearch.Provider kranich = byHost.get("kranich-dach.example");
+        assertEquals(ServiceSearch.UNDECIDED_PLACE, kranich.place);
+        assertEquals("Kranich Dach GmbH", kranich.name);
+        assertTrue(kranich.placeNote, kranich.placeNote.contains("kranich dach sud gmbh") && kranich.placeNote.contains("similar name"));
+        assertEquals("https://www.kranich-dach.example/standorte/sued", kranich.placeSource);
+        assertEquals(ServiceSearch.UNDECIDED_PLACE, byHost.get("dachs-planung.example").place);
+        // the directory, the plot and the project: named on the site, not the provider's location
+        final java.util.Map<String, ServiceSearch.Provider> all = new java.util.TreeMap<>();
+        final JSONObject wide = call(new ToolContext(c, true, (concepts, query, cc, count) -> new ArrayList<>(), graph(), 64000, "test").withIndex(index()),
+                "provider_search", "{\"query\":\"Tragwerksplanung in Musterstadt\"}");
+        assertEquals(wide.toString(), 10, wide.getInt("found"));
+        assertFalse(wide.getBoolean("lower_bound"));
+        assertFalse(wide.getBoolean("place_complete"));
+        assertEquals(new JSONObject(r.perPlace).toString(), wide.getJSONObject("per_place").toString());
+        final JSONArray shown = wide.getJSONArray("providers");
+        assertEquals("location", shown.getJSONObject(0).getString("place"));
+        assertTrue(shown.toString(), shown.getJSONObject(0).has("place_source"));
+        // the same with and without "in"
+        final JSONObject bare = call(new ToolContext(c, true, (concepts, query, cc, count) -> new ArrayList<>(), graph(), 64000, "test").withIndex(index()),
+                "provider_search", "{\"query\":\"Tragwerksplanung Musterstadt\"}");
+        assertEquals(wide.getJSONObject("per_place").toString(), bare.getJSONObject("per_place").toString());
+        assertEquals(wide.getJSONArray("providers").toString(), bare.getJSONArray("providers").toString());
+        // what the page of each kind says, directly
+        final List<String> services = List.of("Tragwerksplanung", "Statiker", "Statik");
+        final java.util.function.BiFunction<String, String, RagCandidate> page = (url, text) -> new RagCandidate(url, "Seite", "", text,
+                java.net.URI.create(url).getHost(), List.of(c), 0);
+        final Set<String> none = Set.of();
+        assertEquals("a listed company", ProviderPlace.FOREIGN, ProviderPlace.read(page.apply("https://www.bauverzeichnis.example/region",
+                "Karl Beispiel (1 Bewertung). Kringsweg 12, 12345 Musterstadt. Berta Muster GmbH. Hafenweg 3, 12345 Musterstadt. Anton Bau. Ring 5, 54321"
+                + " Nebenstadt. Dora Hochbau. Weg 9, 55555 Oststadt."), "Musterstadt", services, none, "bauverzeichnis.example").kind);
+        assertEquals("a list of one town", ProviderPlace.FOREIGN, ProviderPlace.read(page.apply("https://www.bauverzeichnis.example/musterstadt",
+                "Karl Beispiel. Kringsweg 12, 12345 Musterstadt. Berta Muster GmbH. Hafenweg 3, 12345 Musterstadt. Anton Bau. Ring 5, 12345 Musterstadt."
+                + " Dora Hochbau. Weg 9, 12345 Musterstadt."), "Musterstadt", services, none, "bauverzeichnis.example").kind);
+        assertEquals("a plot", ProviderPlace.FOREIGN, ProviderPlace.read(page.apply("https://www.hausbau-zwei.example/boerse",
+                "12345 Musterstadt. Grundstücksgröße: ab 2500 m²."), "Musterstadt", services, none, "hausbau-zwei.example").kind);
+        assertEquals("a project", ProviderPlace.FOREIGN, ProviderPlace.read(page.apply("https://www.hochbau-drei.example/referenzen",
+                "Mehrfamilienhaus – 12345 Musterstadt."), "Musterstadt", services, none, "hochbau-drei.example").kind);
+        assertEquals("a company of a group", ProviderPlace.UNSURE, ProviderPlace.read(page.apply("https://www.kranich-dach.example/sued",
+                "Kranich Dach Süd GmbH. Hafenstraße 3. 12345 Musterstadt."), "Musterstadt", services, ProviderPlace.core("Kranich Dach GmbH"),
+                "kranich-dach.example").kind);
+        assertEquals("another company", ProviderPlace.FOREIGN, ProviderPlace.read(page.apply("https://www.kranich-dach.example/partner",
+                "Unser Partner: Berta Muster GmbH. Hafenweg 3, 12345 Musterstadt."), "Musterstadt", services, ProviderPlace.core("Kranich Dach GmbH"),
+                "kranich-dach.example").kind);
+        assertEquals("its own name", ProviderPlace.OWN, ProviderPlace.read(page.apply("https://www.kranich-dach.example/kontakt",
+                "Kranich Dach GmbH. Hafenstraße 3. 12345 Musterstadt."), "Musterstadt", services, ProviderPlace.core("Kranich Dach GmbH"),
+                "kranich-dach.example").kind);
+        assertEquals("a mention", ProviderPlace.MENTION, ProviderPlace.read(page.apply("https://www.igel-statik.example/blog",
+                "Eine Messe, die in Musterstadt stattfand."), "Musterstadt", services, none, "igel-statik.example").kind);
+        // the answer: located and serving with their sources, the open ones with the reason, and nothing located by another's address
+        final ServiceSearch.Built built = ServiceSearch.format(everything, 1, 60000, chat.scopeLabel(), false);
+        assertTrue(built.text, built.text.contains("Source of the place: https://www.statik-eins.example/impressum (another page than the one naming"));
+        assertTrue(built.text, built.text.contains("Its relation to Musterstadt is open: an address in Musterstadt of a company of a similar name"));
+        final String de = QuestionKind.countOfProviders(question, r, ServiceSearch.format(r, 1, 60000, chat.scopeLabel(), false).sources, chat);
+        assertTrue(de, de.contains("gibt es **10** Anbieter") && de.contains("Diese Gesamtzahl ist vollständig"));
+        assertTrue(de, de.contains("Standort in Musterstadt: mindestens **3**") && de.contains("Einsatzgebiet: mindestens **1**"));
+        assertTrue(de, de.contains("Bei **2** Anbietern ist der Ortsbezug offen") && de.contains("nicht sicher dem Anbieter selbst gehört"));
+        assertTrue(de, de.contains("Beleg für den Ort: https://www.statik-eins.example/impressum"));
+        assertFalse(de, de.contains("Untergrenze"));
+    }
+
+    @Test
+    public void twoCompaniesOnOneDomainAreNotOneLocalProvider() throws Exception {
+        final String c = "alpha-web";
+        final String offer = ",\"hasOfferCatalog\":{\"@type\":\"OfferCatalog\",\"itemListElement\":[{\"@type\":\"Offer\",\"itemOffered\":"
+                + "{\"@type\":\"Service\",\"name\":\"Tragwerksplanung\"}}]}";
+        final String inPlace = ",\"address\":{\"@type\":\"PostalAddress\",\"streetAddress\":\"Hauptstraße 1\",\"postalCode\":\"12345\","
+                + "\"addressLocality\":\"Musterstadt\"}";
+        // 1: both in the graph. One company offers the service, another one of the same domain has the address in the place
+        page("TWOG01host21", "https://www.amsel-park.example/statik", c, "Amsel Statik GmbH", "{\"@type\":\"Organization\",\"name\":\"Amsel Statik GmbH\","
+                + "\"url\":\"https://www.amsel-park.example/statik\"" + offer + "}", "Amsel Statik GmbH: Berechnungen für Wohnhäuser.");
+        page("TWOG02host21", "https://www.amsel-park.example/bau", c, "Birke Bau GmbH", "{\"@type\":\"Organization\",\"name\":\"Birke Bau GmbH\","
+                + "\"url\":\"https://www.amsel-park.example/bau\"" + inPlace + "}", "Birke Bau GmbH: Hochbau und Ausbau.");
+        // 2: the same with two companies of similar names
+        page("TWOG03host22", "https://www.drossel-gruppe.example/statik", c, "Drossel Statik GmbH", "{\"@type\":\"Organization\",\"name\":\"Drossel Statik"
+                + " GmbH\",\"url\":\"https://www.drossel-gruppe.example/statik\"" + offer + "}", "Drossel Statik GmbH: Berechnungen für Hallen.");
+        page("TWOG04host22", "https://www.drossel-gruppe.example/bau", c, "Drossel Bau GmbH", "{\"@type\":\"Organization\",\"name\":\"Drossel Bau GmbH\","
+                + "\"url\":\"https://www.drossel-gruppe.example/bau\"" + inPlace + "}", "Drossel Bau GmbH: Hochbau.");
+        // 3: the site's operator has the address in the place (graph); the service is another company's, named by its page only
+        page("TWOG05host23", "https://www.elster-bau.example/", c, "Elster Bau GmbH", "{\"@type\":\"Organization\",\"name\":\"Elster Bau GmbH\","
+                + "\"url\":\"https://www.elster-bau.example/\"" + inPlace + "}", "Elster Bau GmbH: Hochbau und Schlüsselfertigbau.");
+        indexPage("https://www.elster-bau.example/partner/finken-statik", c, "Finken Statik GmbH – Tragwerksplanung",
+                "Die Finken Statik GmbH erstellt die Tragwerksplanung für Wohnhäuser. Sitz in Nebenstadt.");
+        // 4: the index only. The service on the page of one company, the imprint names another one with the address
+        indexPage("https://www.gimpel-haus.example/leistungen/statik", c, "Habicht Statik GmbH – Tragwerksplanung",
+                "Die Habicht Statik GmbH übernimmt die Tragwerksplanung für Ihr Haus.");
+        indexPage("https://www.gimpel-haus.example/impressum", c, "Impressum", "Angaben gemäß § 5 DDG. Gimpel Haus GmbH. Hauptstraße 1, 12345 Musterstadt.");
+        // 5: the graph knows who offers the service; the address in the place is another company's on a page of the site
+        page("TWOG06host25", "https://www.kiebitz-zentrum.example/", c, "Kiebitz Statik GmbH", "{\"@type\":\"Organization\",\"name\":\"Kiebitz Statik GmbH\","
+                + "\"url\":\"https://www.kiebitz-zentrum.example/\"" + offer + "}", "Kiebitz Statik GmbH: Berechnungen für Umbauten.");
+        indexPage("https://www.kiebitz-zentrum.example/mieter", c, "Mieter im Zentrum", "Lerche Bau GmbH. Hauptstraße 1, 12345 Musterstadt. Telefon 01234 1.");
+        // 6: the service area of another company of the domain
+        indexPage("https://www.kleiber-hof.example/statik", c, "Kuckuck Statik GmbH – Tragwerksplanung", "Die Kuckuck Statik GmbH plant Tragwerke.");
+        indexPage("https://www.kleiber-hof.example/dach", c, "Kleiber Dach GmbH – Dacharbeiten", "Kleiber Dach GmbH. Einsatzgebiet: Musterstadt und Umgebung.");
+        // the same shapes with one company: these stay local
+        // 7: its own name on the page of the service and at the address
+        indexPage("https://www.meise-statik.example/leistungen", c, "Tragwerksplanung – Meise Statik GmbH", "Tragwerksplanung für Neubau und Bestand.");
+        indexPage("https://www.meise-statik.example/impressum", c, "Impressum", "Meise Statik GmbH. Hauptstraße 1, 12345 Musterstadt.");
+        // 8: the operator with its address in the graph; the page of the service names no company
+        page("TWOG07host28", "https://www.pirol-ingenieure.example/", c, "Pirol Ingenieure GmbH", "{\"@type\":\"Organization\",\"name\":\"Pirol Ingenieure"
+                + " GmbH\",\"url\":\"https://www.pirol-ingenieure.example/\"" + inPlace + "}", "Pirol Ingenieure GmbH: Beratung.");
+        indexPage("https://www.pirol-ingenieure.example/leistungen", c, "Leistungen", "Tragwerksplanung und Bauphysik aus einer Hand.");
+        // 9: the page of the service names a client, not who offers it
+        page("TWOG08host29", "https://www.reiher-plan.example/", c, "Reiher Plan GmbH", "{\"@type\":\"Organization\",\"name\":\"Reiher Plan GmbH\","
+                + "\"url\":\"https://www.reiher-plan.example/\"" + inPlace + "}", "Reiher Plan GmbH: Beratung.");
+        indexPage("https://www.reiher-plan.example/referenzen", c, "Referenzen", "Wir erstellten die Tragwerksplanung für die Wohnbau Nord GmbH."
+                + " Für die Stadtwerke Oststadt AG übernahmen wir die Tragwerksplanung eines Hallenbads.");
+        // 10: two companies, and the one with the address offers the service too
+        indexPage("https://www.sperber-hof.example/statik", c, "Sperber Statik GmbH – Tragwerksplanung", "Die Sperber Statik GmbH plant Tragwerke.");
+        indexPage("https://www.sperber-hof.example/bau", c, "Storch Bau GmbH – Bauen aus einer Hand", "Die Storch Bau GmbH übernimmt auch die Tragwerksplanung.");
+        indexPage("https://www.sperber-hof.example/impressum", c, "Impressum", "Storch Bau GmbH. Hauptstraße 1, 12345 Musterstadt.");
+        final String question = "Wie viele Anbieter für Tragwerksplanung gibt es in Musterstadt?";
+        final ToolContext chat = chat(c);
+        final ServiceSearch.Result r = ServiceSearch.run(chat, ServiceSearch.plan(question), List.of(), System::currentTimeMillis, 60_000L);
+        final java.util.Map<String, ServiceSearch.Provider> byHost = new java.util.TreeMap<>();
+        final ServiceSearch.Result wideRun = r;
+        final JSONObject wide = call(new ToolContext(c, true, (concepts, query, cc, count) -> new ArrayList<>(), graph(), 64000, "test").withIndex(index()),
+                "provider_search", "{\"query\":\"Tragwerksplanung in Musterstadt\"}");
+        final StringBuilder seen = new StringBuilder();
+        final java.util.Map<String, String> places = new java.util.TreeMap<>();
+        // every provider: the search of each host alone tells its class (the result shows six)
+        for (final String host : new String[] {"amsel-park.example", "drossel-gruppe.example", "elster-bau.example", "gimpel-haus.example",
+                "kiebitz-zentrum.example", "kleiber-hof.example", "meise-statik.example", "pirol-ingenieure.example", "reiher-plan.example",
+                "sperber-hof.example"}) {
+            for (final ServiceSearch.Provider p : wideRun.everyone) if (host.equals(p.host)) byHost.put(host, p);
+            final ServiceSearch.Provider p = byHost.get(host);
+            places.put(host, p == null ? "missing" : p.place);
+            seen.append('\n').append(host).append(": ").append(p == null ? "missing" : p.place + " | " + p.name + " | " + p.placeEvidence + " | "
+                    + p.placeNote + " | " + p.placeSource);
+        }
+        final String report = seen.toString();
+        assertEquals(report, 10, r.found);
+        // one company offers, another one has the address or the area: not a local provider, whatever the source
+        assertEquals(report, ServiceSearch.MENTIONS_PLACE, places.get("amsel-park.example"));
+        assertEquals(report, ServiceSearch.UNDECIDED_PLACE, places.get("drossel-gruppe.example"));
+        assertEquals(report, ServiceSearch.MENTIONS_PLACE, places.get("elster-bau.example"));
+        assertEquals(report, ServiceSearch.MENTIONS_PLACE, places.get("gimpel-haus.example"));
+        assertEquals(report, ServiceSearch.MENTIONS_PLACE, places.get("kiebitz-zentrum.example"));
+        assertEquals(report, ServiceSearch.MENTIONS_PLACE, places.get("kleiber-hof.example"));
+        // one company: local as before
+        assertEquals(report, ServiceSearch.AT_PLACE, places.get("meise-statik.example"));
+        assertEquals(report, ServiceSearch.AT_PLACE, places.get("pirol-ingenieure.example"));
+        assertEquals(report, ServiceSearch.AT_PLACE, places.get("reiher-plan.example"));
+        assertEquals(report, ServiceSearch.AT_PLACE, places.get("sperber-hof.example"));
+        assertEquals(report, Integer.valueOf(4), r.perPlace.get(ServiceSearch.AT_PLACE));
+        assertEquals(report, Integer.valueOf(0), r.perPlace.get(ServiceSearch.SERVES_PLACE));
+        assertEquals(report, Integer.valueOf(1), r.perPlace.get(ServiceSearch.UNDECIDED_PLACE));
+        assertEquals(report, Integer.valueOf(5), r.perPlace.get(ServiceSearch.MENTIONS_PLACE));
+        assertEquals(new JSONObject(r.perPlace).toString(), wide.getJSONObject("per_place").toString());
+        // the company that offers is the provider, not the operator of the site: named by its page, no entity of the other one
+        final ServiceSearch.Provider elster = byHost.get("elster-bau.example");
+        assertNull(report, elster.entity);
+        assertTrue(elster.placeNote, elster.placeNote.contains("its pages name the service for finken statik gmbh")
+                && elster.placeNote.contains("the address in Musterstadt is that of Elster Bau GmbH, another company on the same site"));
+        assertTrue(byHost.get("kleiber-hof.example").placeNote, byHost.get("kleiber-hof.example").placeNote.contains("the service area naming Musterstadt"
+                + " is that of kleiber dach gmbh"));
+        // the one of two companies that has the address and offers the service too is shown by its own page
+        assertEquals("https://www.sperber-hof.example/bau", byHost.get("sperber-hof.example").url());
+        // the count answer of the server and what a recommendation is given: four located, none of the combinations
+        final ServiceSearch.Built built = ServiceSearch.format(r, 1, 60000, chat.scopeLabel(), false);
+        assertEquals(built.meta.toString(), 4, built.meta.getJSONArray("placeNamedBy").length());
+        // the whole list for a comparison: the hosts of every provider with a relation to the place, not only of the six shown
+        final JSONObject hosts = built.meta.getJSONObject("placeHosts");
+        assertEquals(hosts.toString(), 4, hosts.getJSONArray(ServiceSearch.AT_PLACE).length());
+        assertEquals(1, hosts.getJSONArray(ServiceSearch.UNDECIDED_PLACE).length());
+        assertEquals(5, hosts.getJSONArray(ServiceSearch.MENTIONS_PLACE).length());
+        final String mentioning = hosts.getJSONArray(ServiceSearch.MENTIONS_PLACE).toString();
+        assertTrue(mentioning, mentioning.contains("\"elster-bau.example\"") && mentioning.contains("\"gimpel-haus.example\"")
+                && mentioning.contains("\"kleiber-hof.example\""));
+        for (final String host : new String[] {"amsel-park", "drossel-gruppe", "elster-bau", "gimpel-haus", "kiebitz-zentrum", "kleiber-hof"}) {
+            for (final String entry : built.text.split("\n\n")) {
+                if (entry.contains("https://www." + host + ".example/")) {
+                    assertFalse(entry, entry.contains("Located in Musterstadt") || entry.contains("Serves Musterstadt"));
+                }
+            }
+        }
+        final String de = QuestionKind.countOfProviders(question, r, built.sources, chat);
+        assertTrue(de, de.contains("gibt es **10** Anbieter") && de.contains("Standort in Musterstadt: mindestens **4**"));
+        assertTrue(de, de.contains("als Einsatzgebiet: mindestens **0**"));
+        assertTrue(de, de.contains("Bei **1** Anbietern ist der Ortsbezug offen") && de.contains("eine andere Firma als die, für die die Seiten die"
+                + " Leistung nennen"));
+        assertTrue(de, de.contains("5 nennen Musterstadt nur beiläufig"));
+        // two of them alone (another collection): the answer names whose the address is, and nobody is located
+        indexPage("https://www.elster-bau.example/partner/finken-statik", "beta-web", "Finken Statik GmbH – Tragwerksplanung",
+                "Die Finken Statik GmbH erstellt die Tragwerksplanung für Wohnhäuser. Sitz in Nebenstadt.");
+        indexPage("https://www.elster-bau.example/impressum", "beta-web", "Impressum", "Elster Bau GmbH. Hauptstraße 1, 12345 Musterstadt.");
+        indexPage("https://www.kleiber-hof.example/statik", "beta-web", "Kuckuck Statik GmbH – Tragwerksplanung", "Die Kuckuck Statik GmbH plant Tragwerke.");
+        indexPage("https://www.kleiber-hof.example/dach", "beta-web", "Kleiber Dach GmbH – Dacharbeiten", "Kleiber Dach GmbH. Einsatzgebiet: Musterstadt und"
+                + " Umgebung.");
+        final ToolContext other = chat("beta-web");
+        final String recommend = "Welchen Anbieter für Tragwerksplanung in Musterstadt empfiehlst du?";
+        assertEquals(QuestionKind.RECOMMEND, QuestionKind.of(recommend));
+        final ServiceSearch.Result two = ServiceSearch.run(other, ServiceSearch.plan(recommend), List.of());
+        assertEquals(2, two.found);
+        assertEquals(two.perPlace.toString(), Integer.valueOf(2), two.perPlace.get(ServiceSearch.MENTIONS_PLACE));
+        final ServiceSearch.Built given = ServiceSearch.format(two, 1, 60000, other.scopeLabel(), false);
+        assertEquals(0, given.meta.getJSONArray("placeNamedBy").length());
+        assertFalse(given.text, given.text.contains("Located in Musterstadt") || given.text.contains("Serves Musterstadt"));
+        assertTrue(given.text, given.text.contains("Provider Finken Statik GmbH") && given.text.contains("Not located in Musterstadt by evidence: its pages"
+                + " name the service for finken statik gmbh; the address in Musterstadt is that of elster bau gmbh, another company on the same site"));
+        assertTrue(given.text, given.text.contains("Source of the place: https://www.elster-bau.example/impressum"));
+        final JSONObject tool = call(new ToolContext("beta-web", true, (concepts, query, cc, count) -> new ArrayList<>(), graph(), 64000, "test")
+                .withIndex(index()), "provider_search", "{\"query\":\"Tragwerksplanung Musterstadt\"}");
+        assertEquals(tool.toString(), 0, tool.getJSONObject("per_place").getInt("location") + tool.getJSONObject("per_place").getInt("service_area"));
+        for (int i = 0; i < tool.getJSONArray("providers").length(); i++) {
+            final JSONObject p = tool.getJSONArray("providers").getJSONObject(i);
+            assertEquals("mentioned", p.getString("place"));
+            assertTrue(p.toString(), p.getString("place_note").contains("another company on the same site"));
+        }
+        System.out.println("TWO COMPANIES:" + report);
     }
 
     @Test
@@ -1097,15 +1652,27 @@ public class ChatToolsTest {
         assertEquals(6, tool.getInt("shown"));
         assertFalse(tool.getBoolean("lower_bound"));
         assertEquals(ServiceSearch.AT_PLACE, tool.getJSONArray("providers").getJSONObject(0).getString("place"));
-        // the time limit: a lower bound with its reason
+        // the time limit before the count is done: a lower bound with its reason
         final long[] now = {0L};
         final ServiceSearch.Result timed = ServiceSearch.run(chat("alpha-web"), plan, List.of(), () -> {
             final long t = now[0];
-            now[0] += ServiceSearch.MAX_MILLIS / 4 + 1;
+            now[0] += ServiceSearch.MAX_MILLIS / 2 + 1;
             return t;
         }, ServiceSearch.MAX_MILLIS);
         assertTrue(timed.lowerBound());
         assertTrue(timed.gaps.toString(), timed.gaps.get(0).startsWith("time budget"));
+        // the time limit in the place step only: the count stands, the relation to the place is open, not "no relation"
+        final long[] later = {0L};
+        final ServiceSearch.Result placeTimed = ServiceSearch.run(chat("alpha-web"), plan, List.of(), () -> {
+            final long t = later[0];
+            later[0] += ServiceSearch.MAX_MILLIS / 4 + 1;
+            return t;
+        }, ServiceSearch.MAX_MILLIS);
+        assertFalse(placeTimed.gaps.toString(), placeTimed.lowerBound());
+        assertEquals(11, placeTimed.found);
+        assertTrue(placeTimed.placeOpen());
+        assertTrue(placeTimed.placeGaps.toString(), placeTimed.placeGaps.get(0).startsWith("time budget"));
+        assertTrue(placeTimed.perPlace.toString(), placeTimed.undecided() > 0 && placeTimed.perPlace.get(ServiceSearch.MENTIONS_PLACE) == 0);
         final String note = net.yacy.ai.PromptGuard.serviceSearchNote(timed.found, Math.min(6, timed.found), timed.gaps, timed.searched,
                 "Musterstadt", List.of(), "collection alpha-web");
         assertTrue(note, note.contains("a lower bound") || note.contains("within its time budget"));
