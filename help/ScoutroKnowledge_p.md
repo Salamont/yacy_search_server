@@ -826,12 +826,13 @@ text; links to crawled pages open in a new tab without a referrer.
 | `/scoutro/api/v1/kg/entities/{id}/statements` | GET | Facts and relations (`direction=out|in`, `predicate`, `include=stale`) |
 | `/scoutro/api/v1/kg/statements/{id}` / `…/evidence` | GET | One fact and its evidence (≤ 50 per page) |
 | `/scoutro/api/v1/kg/hosts/{host}/entities` | GET | Objects of a host |
-| `/scoutro/api/v1/kg/sources/{docId}` | GET | What the graph holds from one page |
+| `/scoutro/api/v1/kg/sources/{docId}`, `/scoutro/api/v1/kg/sources?url=…` | GET | What the graph holds from one page, by its ID or its URL |
 | `/scoutro/api/v1/kg/control` | POST | `pause`, `resume`, `reconcile`, `confirm_reconcile`, `llm_retry`, `backup`, `restore` (with `backup`), `delete_backup` (with `backup`), `rebuild`, `rebuild_cancel`, `rebuild_confirm`, `derive` |
 | `/scoutro/api/v1/kg/backups` | GET | The backup files with their metadata |
 | `/scoutro/api/v1/kg/backups/{file}` | GET | Download one backup (SQLite file) |
 | `/scoutro/api/v1/kg/export` | GET | Export pages (`cursor`, `limit` ≤ 200, `include=evidence`, `collection`) |
 | `/scoutro/api/v1/kg/changes` | GET | Changes after a cursor, with delete notices (`expand=true` adds the records) |
+| `/scoutro/api/v1/kg/business` | GET | The objects of one type (`type=facility|organization|job`) with contacts, operators, services and evidence, in pages (`cursor`, `limit` ≤ 25, `collection`) |
 | `/scoutro/api/v1/kg/export/download` | GET | The whole export as a file (`format=ndjson|json`, `include=evidence`, `collection`) |
 
 The export is not a snapshot: after it, read the changes from its

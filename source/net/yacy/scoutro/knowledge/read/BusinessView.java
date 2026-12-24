@@ -218,9 +218,11 @@ public final class BusinessView {
             for (final Long r : rows.subList(from, Math.min(rows.size(), from + 500))) {
                 in.append(in.length() == 0 ? "" : ",").append(r.longValue());
             }
+            // CROSS JOIN fixes the order (the evidence of these statements, its pages, their collections): left to the planner, a viewer
+            // limited to a collection started from every page of that collection, seconds for each call on a large one
             try (PreparedStatement ps = c.prepareStatement("SELECT e.stmt_rowid, coalesce(e.confidence, CASE e.kind WHEN 1 THEN 0.9 WHEN 2 THEN 0.8"
                     + " WHEN 3 THEN 0.7 ELSE 0.5 END * CASE e.certainty WHEN 2 THEN 0.5 ELSE 1 END), d.doc_id, d.url, dc.coll_id, e.excerpt"
-                    + " FROM kg_evidence e JOIN kg_doc d ON d.doc_rowid = e.doc_rowid JOIN kg_doc_collection dc ON dc.doc_rowid = d.doc_rowid"
+                    + " FROM kg_evidence e CROSS JOIN kg_doc d ON d.doc_rowid = e.doc_rowid CROSS JOIN kg_doc_collection dc ON dc.doc_rowid = d.doc_rowid"
                     + " WHERE e.stmt_rowid IN (" + in + ") AND " + KgReader.visibleDoc(v, "d")
                     + (v.all() ? "" : " AND dc.coll_id IN (" + ids(v) + ")"));
                     ResultSet rs = ps.executeQuery()) {
@@ -572,7 +574,7 @@ public final class BusinessView {
                 c == null ? null : new String[] {"", "section", "division", "group", "class"}[c.level], "path", new JSONArray(nace.path(code)));
     }
 
-    private JSONObject service(final Connection c, final Fact offer, final Viewer v, final long now, final Categories cats, final JSONArray prices,
+    JSONObject service(final Connection c, final Fact offer, final Viewer v, final long now, final Categories cats, final JSONArray prices,
             final JSONArray amounts, final Set<String> docs) throws SQLException {
         final long s = offer.stat.objEnt;
         final List<Fact> facts = facts(c, s, false, List.of(Vocabulary.NAME, Vocabulary.CATEGORY, Vocabulary.DESCRIPTION, Vocabulary.PRICE,
@@ -738,7 +740,7 @@ public final class BusinessView {
     }
 
     /** Loads the collection names once per view (on the view's own connection). */
-    private void loadCollections(final Connection c) throws SQLException {
+    void loadCollections(final Connection c) throws SQLException {
         final Map<Integer, String> m = new HashMap<>();
         try (PreparedStatement ps = c.prepareStatement("SELECT coll_id, name FROM kg_collection"); ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -875,7 +877,7 @@ public final class BusinessView {
     }
 
     /** One job: observed search, explicit end, published deadline passed or unknown current status. */
-    private JSONObject job(final Connection c, final long job, final Viewer v, final long now, final Categories cats, final Nace nace,
+    JSONObject job(final Connection c, final long job, final Viewer v, final long now, final Categories cats, final Nace nace,
             final Set<String> docs) throws SQLException {
         final List<Fact> facts = facts(c, job, false, null, v, now, 200);
         final Set<Integer> colls = new TreeSet<>();

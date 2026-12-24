@@ -1003,9 +1003,10 @@ The automated tests of package 1 reproduce the WAL, interrupt, page-limit and va
 | `GET /kg/entities/{id}/statements?predicate&direction=out\|in&include=stale&offset&limit` | `kg.read` | Relations and values |
 | `GET /kg/statements/{id}` / `…/evidence?offset&limit` | `kg.read` | Statement and its paginated sources (limit 1–50) |
 | `GET /kg/hosts/{host}/entities` | `kg.read` | For SEO and Index Browser |
-| `GET /kg/sources/{docId}` | `kg.read` | What the graph holds from one page |
+| `GET /kg/sources/{docId}`, `GET /kg/sources?url=` | `kg.read` | What the graph holds from one page |
 | `GET /kg/export?format=ndjson\|json&collection&include=evidence` | `kg.export` | Streamed full export / download |
 | `GET /kg/changes?cursor=<epoch>:<seq>&limit&expand` | `kg.export` | Incremental changes and delete notices |
+| `GET /kg/business?type=facility\|organization\|job&cursor&limit` | `kg.export` | Export by entity type, one record per entity (M6, docs/API.md) |
 
 - `kg.read` and `kg.export` are scoped grants (`ScopedActions.filterCollections`) and are not part of any preset.
 - The MCP adapter offers `kg.read` automatically, because it exposes granted, non-mutating GET actions (`tools/scoutro/scoutro-mcp`).

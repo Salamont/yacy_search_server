@@ -45,7 +45,9 @@ import net.yacy.scoutro.knowledge.store.KgChangeLog.Viewer;
  * <li>{@code GET entities/{id}}, {@code GET entities/{id}/statements?predicate&direction&include&offset&limit}</li>
  * <li>{@code GET statements/{id}}, {@code GET statements/{id}/evidence?offset&limit}</li>
  * <li>{@code GET hosts/{host}/entities?offset&limit}</li>
- * <li>{@code GET sources/{docId}?offset&limit}</li>
+ * <li>{@code GET sources/{docId}?offset&limit}, {@code GET sources?url&offset&limit} (the page by its address)</li>
+ * <li>{@code GET business?type&cursor&limit}: the organisations, facilities or jobs page by page, each with its contacts,
+ * operators, services and sources</li>
  * <li>{@code GET export?cursor&limit&include=evidence} and {@code GET changes?cursor&limit&expand} (8.3)</li>
  * <li>vocabulary 2 (package 6): {@code GET entities/{id}/business?include=hidden_jobs} (the business view),
  * {@code GET entities/{id}/neighborhood?depth&limit&offset&types&weak&derived&suggested&values&prices&include=stale},
@@ -101,13 +103,20 @@ final class KnowledgeRead {
     static boolean handles(final String resource) {
         return "entities".equals(resource) || "statements".equals(resource) || "hosts".equals(resource) || "sources".equals(resource)
                 || "export".equals(resource) || "changes".equals(resource) || "compare".equals(resource) || "derived".equals(resource)
-                || "facets".equals(resource) || "services".equals(resource)||"history".equals(resource)||"observations".equals(resource);
+                || "facets".equals(resource) || "services".equals(resource)||"history".equals(resource)||"observations".equals(resource)
+                || "business".equals(resource);
     }
 
     /** Resources without a sub path (for the administrator router). */
     static boolean single(final String resource) {
         return "entities".equals(resource) || "export".equals(resource) || "changes".equals(resource) || "compare".equals(resource)
-                || "derived".equals(resource) || "facets".equals(resource) || "services".equals(resource)||"history".equals(resource);
+                || "derived".equals(resource) || "facets".equals(resource) || "services".equals(resource)||"history".equals(resource)
+                || "sources".equals(resource) || "business".equals(resource);
+    }
+
+    /** The resources that need the export right ({@code kg.export}, the right "export" of people). */
+    static boolean export(final String resource) {
+        return "export".equals(resource) || "changes".equals(resource) || "business".equals(resource);
     }
 
     /**
@@ -240,8 +249,11 @@ final class KnowledgeRead {
                             intParam(q, "limit", 25, 1, KgReader.MAX_LIMIT), viewer);
                     break;
                 case "sources":
-                    if (parts.size() != 2) {
-                        throw notFound();
+                    if (parts.size() == 1) {
+                        allow(q, "url", "offset", "limit", "collection");
+                        out = source(reader, ScoutroActions.validateHttpUrl(q.get("url"), "url"), intParam(q, "offset", 0, 0, KgReader.MAX_OFFSET),
+                                intParam(q, "limit", 50, 1, KgReader.MAX_LIMIT), viewer);
+                        break;
                     }
                     allow(q, "offset", "limit", "collection");
                     out = reader.source(id(parts.get(1), KgReader.DOC_ID, "document"), intParam(q, "offset", 0, 0, KgReader.MAX_OFFSET),
@@ -256,6 +268,16 @@ final class KnowledgeRead {
                     out="history".equals(exportInclude)?new ObservationHistory(reader).export(cursor(q),intParam(q,"limit",100,1,100),viewer)
                             : new KgExport(reader).page(cursor(q),intParam(q,"limit",100,1,KgExport.MAX_LIMIT),exportInclude!=null,viewer);
                     break;
+                case "business": {
+                    allow(q, "type", "cursor", "limit", "collection");
+                    final String type = oneOf(q, "type", net.yacy.scoutro.knowledge.read.BusinessExport.TYPES.keySet());
+                    if (type == null) {
+                        throw ApiException.invalid("type", "Field 'type' is required: facility, organization or job.");
+                    }
+                    out = new net.yacy.scoutro.knowledge.read.BusinessExport(reader).page(type, cursor(q),
+                            intParam(q, "limit", 10, 1, net.yacy.scoutro.knowledge.read.BusinessExport.MAX_LIMIT), viewer);
+                    break;
+                }
                 case "history":
                     allow(q,"entity","source","after","limit","collection");
                     out=new ObservationHistory(reader).page(q.get("entity")==null?null:id(q.get("entity"),KgReader.ENTITY_ID,"entity"),
@@ -337,8 +359,24 @@ final class KnowledgeRead {
         } catch (final KgReader.NotFound e) {
             throw new ApiException(404, "not_found", "No such knowledge graph object in the visible collections.");
         } catch (final KgException e) {
-            throw KnowledgeApi.toApi(e, this.base + "/export");
+            throw KnowledgeApi.toApi(e, this.base + ("business".equals(resource) ? "/business" : "/export"));
         }
+    }
+
+    /**
+     * What the graph holds from the page of this address: its document ID is computed from the address, as given or with
+     * the other form of its trailing slash. An address outside the visible collections is not found, like an unknown one.
+     */
+    private static JSONObject source(final KgReader reader, final String url, final int offset, final int limit, final Viewer viewer)
+            throws KgException, KgReader.NotFound {
+        for (final String candidate : ScoutroActions.urlVariants(url)) {
+            try {
+                return reader.source(net.yacy.cora.document.encoding.ASCII.String(new net.yacy.cora.document.id.DigestURL(candidate).hash()), offset, limit, viewer);
+            } catch (final java.net.MalformedURLException | KgReader.NotFound e) {
+                // the other form
+            }
+        }
+        throw new KgReader.NotFound("source " + url);
     }
 
     private static String cursor(final Map<String, String> q) throws ApiException {
@@ -368,7 +406,7 @@ final class KnowledgeRead {
             case "hosts":
                 return n == 3 && "entities".equals(p.get(2));
             case "sources":
-                return n == 2;
+                return n == 1 || n == 2;
             case "services":
                 return n == 1 || n == 2 && ("providers".equals(p.get(1)) || "network".equals(p.get(1)) || "prices".equals(p.get(1)));
             case "export":
@@ -377,6 +415,7 @@ final class KnowledgeRead {
             case "derived":
             case "facets":
             case "history":
+            case "business":
                 return n == 1;
             default:
                 return false;

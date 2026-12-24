@@ -1287,6 +1287,33 @@ public final class KgReader {
         });
     }
 
+    /**
+     * The town of each of these job postings by the address of the place it is located at: a posting mostly states an address
+     * without a name of the place, which the digest then cannot name. ID of the posting to locality; without one absent.
+     */
+    public Map<String, String> jobLocalities(final Viewer v, final Collection<String> ids) throws KgException {
+        final List<Object> wanted = new ArrayList<>();
+        for (final String id : ids) if (id != null && !id.isEmpty() && wanted.size() < 1000) wanted.add(id);
+        if (wanted.isEmpty()) return new LinkedHashMap<>();
+        final long now = this.clock.getAsLong();
+        return read(c -> {
+            final Map<String, String> out = new LinkedHashMap<>();
+            try (PreparedStatement ps = c.prepareStatement("SELECT e.public_id, t.obj_val FROM kg_entity e JOIN kg_statement s ON s.subj = e.ent_rowid"
+                    + " JOIN kg_vocab v ON v.term_id = s.pred JOIN kg_statement t ON t.subj = s.obj_ent JOIN kg_vocab tv ON tv.term_id = t.pred"
+                    + " WHERE e.public_id IN (" + placeholders(wanted.size()) + ") AND v.kind = 2 AND v.name = '" + Vocabulary.JOB_LOCATION
+                    + "' AND tv.kind = 2 AND tv.name = '" + Vocabulary.LOCALITY + "' AND " + visibleEntity(v, "e") + " AND " + visibleStatement(v, "s")
+                    + " AND " + currentStatement(v, "s", now) + " AND " + visibleStatement(v, "t") + " ORDER BY e.ent_rowid, s.stmt_rowid, t.stmt_rowid")) {
+                bind(ps, wanted);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        if (rs.getString(2) != null && !rs.getString(2).isEmpty()) out.putIfAbsent(rs.getString(1), rs.getString(2));
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
     // ---------------------------------------------------------------- targeted reads (the chat's job and provider search)
 
     /** An entity of a scan: its ids, its name and the page its name was read from. No evidence text. */

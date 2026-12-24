@@ -61,14 +61,24 @@ class Mcp(unittest.TestCase):
             with self.assertRaises(MODULE['AdapterError']):MODULE['Adapter']('https://fixture.invalid',token,CATALOG)
         with self.assertRaises(MODULE['AdapterError']):MODULE['NoRedirect']().redirect_request(None,None,302,'',{},'https://other.invalid')
         with self.assertRaises(MODULE['AdapterError']):self.adapter.get('/scoutro/api/v1/system')
+    def test_portal_searches_are_tools_of_their_own_grants(self):
+        tools={'jobs.search':'scoutro_jobs_search','providers.search':'scoutro_providers_search','index.document':'scoutro_index_document'}
+        for grant,tool in tools.items():
+            self.opener.grants=[grant]
+            self.assertEqual(set(self.adapter.available())&set(tools.values()),{tool})
+        self.opener.grants=['jobs.search','providers.search']
+        self.request('tools/call',{'name':'scoutro_jobs_search','arguments':{'q':'Java','collection':'visible','limit':5}})
+        self.assertEqual(self.opener.calls[-1].full_url,'http://127.0.0.1:1/scoutro/api/agent/v1/search/jobs?q=Java&collection=visible&limit=5')
+        for args in [{'q':'Java','collection':'visible','place':'Musterstadt'},{'q':'Java','collection':'visible','limit':26}]:
+            self.assertIn('error',self.request('tools/call',{'name':'scoutro_jobs_search','arguments':args}))
     def test_knowledge_graph_tools_follow_their_two_grants(self):
         kg_read={'scoutro_kg_entities','scoutro_kg_entity','scoutro_kg_entity_statements','scoutro_kg_statement',
                  'scoutro_kg_statement_evidence','scoutro_kg_host_entities','scoutro_kg_source','scoutro_kg_entity_suggestions'}
         admin_only={'scoutro_kg_status','scoutro_kg_control','scoutro_kg_download'}
         self.opener.grants=['kg.read'];names=set(self.adapter.available())
-        self.assertTrue(kg_read<=names);self.assertFalse(names&admin_only);self.assertFalse(names&{'scoutro_kg_export','scoutro_kg_changes'})
+        self.assertTrue(kg_read<=names);self.assertFalse(names&admin_only);self.assertFalse(names&{'scoutro_kg_export','scoutro_kg_changes','scoutro_kg_business'})
         self.opener.grants=['kg.export'];names=set(self.adapter.available())
-        self.assertEqual({n for n in names if n.startswith('scoutro_kg_')},{'scoutro_kg_export','scoutro_kg_changes'})
+        self.assertEqual({n for n in names if n.startswith('scoutro_kg_')},{'scoutro_kg_export','scoutro_kg_changes','scoutro_kg_business'})
         self.opener.grants=['kg.read','kg.export']
         self.request('tools/call',{'name':'scoutro_kg_entity','arguments':{'id':'kge_'+'a'*20,'collection':'visible'}})
         self.assertEqual(self.opener.calls[-1].full_url,'http://127.0.0.1:1/scoutro/api/agent/v1/kg/entities/kge_'+'a'*20+'?collection=visible')
