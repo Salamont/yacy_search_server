@@ -102,6 +102,7 @@ returns those of the calling agent. The list mirrors
 | Grant | Agent path | Risk | Limited to the data scope | Preset | `scoutroctl` with `SCOUTRO_TOKEN` |
 |---|---|---|---|---|---|
 | `search` | `GET /agent/v1/search` | read | yes | research, research_crawl | `search QUERY [--collection C]` |
+| `chat.use` | `/agent/v1/chat/sessions*` (`docs/SCOUTRO_CHAT_SESSIONS.md`) | write | yes (one collection per session, own sessions only) | – | no command: HTTP, see `cli` of `chat.sessions.*` in `actions.json` |
 | `index.evidence` | `GET /agent/v1/index/evidence` | read | yes | research, research_crawl | `index evidence DOMAIN` |
 | `index.document` | `GET /agent/v1/index/document` | read | yes | – | `index document URL` |
 | `jobs.search` | `GET /agent/v1/search/jobs` | read | yes, exactly one collection per call | – | `jobs [SUBJECT] [--employer NAME] [--collection C]` |

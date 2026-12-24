@@ -51,6 +51,8 @@ import net.yacy.scoutro.agents.CrawlRecord;
  * <li>crawls: collection in scope, allowed domain, depth and page limits,
  * parallelism, no wide crawls, no crawl on a host another crawl is busy
  * with; agents see and stop only crawls they started</li>
+ * <li>chat sessions (chat.use): the agent's own sessions, each with one
+ * collection of the scope; the knowledge graph takes part only with kg.read</li>
  * <li>knowledge graph (kg.read, kg.export): the viewer is the requested
  * collection or the scope; every name, value, count and piece of evidence
  * comes from documents of those collections only</li>
@@ -68,6 +70,13 @@ class ScopedActions {
     private final AgentStore store;
     private final java.util.function.Supplier<net.yacy.scoutro.knowledge.KgRuntime> knowledge;
     private final PortalSearch portal;
+
+    /** The chat sessions of an agent (replaceable in tests). */
+    interface Chat {
+        ChatSessionApi of(ChatSessionApi.Member member) throws ApiException;
+    }
+
+    Chat chat = ChatSessionApi::current;
 
     ScopedActions(final ScoutroActions actions, final AgentStore store) {
         this(actions, store, net.yacy.scoutro.knowledge.KgRuntime::current);
@@ -107,6 +116,15 @@ class ScopedActions {
                 final JSONArray choices = new JSONArray();
                 for (final String idValue : agent.scope.collections) choices.put(Json.obj("id", idValue, "documents", null));
                 return ok(Json.obj("collections", choices, "allowNew", false, "canCreate", false, "limit", choices.length()));
+            }
+            case "chat.use": {
+                // the grant's minute limit is taken already; the questions of a day are counted by the sessions
+                final ChatSessionApi.Result result = this.chat.of(ChatSessionApi.Member.of(agent)).handle(new ChatSessionApi.Request(
+                        call.request.method, call.request.path.subList(1, call.request.path.size()), q, call.request.body::get,
+                        call.request.stream, () -> { }));
+                final AgentApi.Response response = new AgentApi.Response(result.status, result.body);
+                response.collection = result.collection;
+                return response;
             }
             case "discovery.status":
                 return ok(net.yacy.scoutro.discovery.DiscoveryService.get().status());

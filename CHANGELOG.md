@@ -4,6 +4,8 @@ Scoutro is an independent community project based on YaCy (GPL-2.0-or-later).
 
 ## Unreleased
 
+### For agents and portals: searches, exports and MCP
+
 - Job and provider search for programs such as a marketplace portal, without a model: `GET /search/jobs` (grant
   `jobs.search`) and `GET /search/providers` (grant `providers.search`) give the chat's searches as structured pages, in
   exactly one collection per call and one search at a time. docs/API.md, "Job and provider search".
@@ -22,6 +24,15 @@ Scoutro is an independent community project based on YaCy (GPL-2.0-or-later).
 - `actions.json` names text and parameters of a tool as the agent sees them (`agent.tool`). `scoutro_search` and
   `scoutro_index_lookup` thereby gain the `collection` filter, `scoutro_index_status` gains `global`, and tool texts no longer
   say "Administrator only"; this applies to the stdio adapter too.
+
+### Chats are sessions that can be kept, renamed and deleted
+
+- Signed-in people see their chats beside the conversation; a chat is created by its first question, stays in its collection
+  and is deleted with everything in it. Guests keep the chat in their browser as before.
+- New routes `/scoutro/api/v1/chat/sessions*` and, with the new grant `chat.use`, `/scoutro/api/agent/v1/chat/sessions*` for
+  portals; answers as JSON or as an event stream. No existing agent has the grant. nginx in front of the agent path must admit
+  `DELETE`.
+- Stored in `DATA/SCOUTRO/chat`; `/v1/chat/completions` is unchanged and keeps nothing. docs/SCOUTRO_CHAT_SESSIONS.md.
 
 ## 0.14.3-rc.7 / 1.942-scoutro.52-rc.7 — test candidate: a hit belongs to the posting, the employer and the company it is evidenced for (not a release)
 

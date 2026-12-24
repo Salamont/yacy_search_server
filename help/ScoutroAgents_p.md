@@ -75,6 +75,13 @@ Agents themselves never use this page. They authenticate on `/scoutro/api/agent/
 
 MCP clients connect with the same token to `POST /scoutro/api/agent/v1/mcp` (Streamable HTTP, header `Authorization: Bearer sca_...`). Their tools are the read actions granted here; actions that change something are never tools. Each tool call appears in the activity log under its action, other MCP messages under `agent.capabilities` (failed ones with the JSON-RPC code, e.g. `mcp-32602`). Listing the tools sets the connection state to `connected`. Side effects: none beyond log, last use and connection state. Set-up and protocol: `docs/SCOUTRO_AGENT_MCP.md`.
 
+## Chat grant
+
+`chat.use` ("Chat with sessions") lets an external agent, for example a portal, ask questions in own chat sessions over
+`/scoutro/api/agent/v1/chat/sessions`, each limited to one of its collections. It uses the chat model of this instance and is in no
+preset. Facts of the knowledge graph are used only with `kg.read`. Sessions unused for 30 days are deleted; revoking the agent
+deletes all of them. Details: `docs/SCOUTRO_CHAT_SESSIONS.md`.
+
 ## Knowledge graph grants
 
 `kg.read` (entities, facts, relations, evidence, sources) and `kg.export`

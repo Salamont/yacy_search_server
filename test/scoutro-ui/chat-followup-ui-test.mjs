@@ -19,6 +19,8 @@ const base = process.env.SCOUTRO_URL;
 assert(base && new URL(base).hostname === '127.0.0.1', 'Use chat-jobsearch-live-smoke.py --ui; no production instance');
 const FIRST = 'Welche Stellenanzeigen gibt es zu Java und ML bei Beratungsunternehmen mit Prozessrobotik?';
 const RETRY = 'Such noch mal gezielt nach Stellenanzeigen und prüfe die Originalquellen';
+// the request of a question: a saved chat of a signed-in caller, or the browser's chat of a guest
+const isQuestion = r => /\/(v1\/chat\/completions|chat\/sessions\/cs_[0-9a-f]{32}\/messages)$/.test(r.url());
 let checks = 0;
 function check(condition, message) { assert(condition, message); checks++; }
 const browser = await chromium.launch({
@@ -42,8 +44,8 @@ async function chatPage() {
 // one message through the page; returns the user message as sent and the metadata of the answer
 async function send(page, text, label) {
   await page.locator('#userInput').fill(text);
-  const request = page.waitForRequest(r => r.url() === base + '/v1/chat/completions');
-  const response = page.waitForResponse(r => r.url() === base + '/v1/chat/completions');
+  const request = page.waitForRequest(r => isQuestion(r));
+  const response = page.waitForResponse(r => isQuestion(r));
   await page.locator('#sendButton').click();
   const body = JSON.parse((await request).postData());
   const meta = {};
@@ -52,9 +54,9 @@ async function send(page, text, label) {
     try { for (const [k, v] of Object.entries(JSON.parse(line.slice(5)))) if (k !== 'choices') meta[k] = v; } catch (e) { /* not JSON */ }
   }
   await page.waitForFunction(() => !document.querySelector('#chatMessages [data-pending-reply="true"]'), null, { timeout: 60000 });
-  const user = body.messages.filter(m => m.role === 'user').at(-1);
-  const sent = { label, text: typeof user.content === 'string' ? user.content : user.content.find(p => p.type === 'text')?.text,
-    search: Object.prototype.hasOwnProperty.call(user, 'search') ? user.search : '(absent)', collection: body.collection ?? null,
+  // "auto" names no search mode: the server decides
+  const collection = await page.locator('#collectionCurrentValue').innerText();
+  const sent = { label, text: body.content, search: body.search === 'auto' ? '(absent)' : body.search, collection,
     retrieval: meta['scoutro-retrieval'] ?? null, jobsearch: meta['scoutro-jobsearch'] ?? null,
     answeredBy: meta['scoutro-answer']?.by ?? 'model', usage: meta['scoutro-usage'] ?? null };
   console.log('REQUEST ' + JSON.stringify(sent));

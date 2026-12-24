@@ -140,6 +140,21 @@
         }
       },
       {
+        "name": "chat.use",
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "POST",
+          "path": "/scoutro/api/agent/v1/chat/sessions",
+          "query": {}
+        }
+      },
+      {
         "name": "seo.read",
         "risk": "read",
         "scoped": true,
@@ -7424,6 +7439,445 @@
       "cli": "browser: Settings > Users > Audit log",
       "agent": {
         "grantable": false
+      }
+    },
+    {
+      "name": "chat.sessions.list",
+      "description": "The latest first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+      "mutating": false,
+      "auth": "admin",
+      "permission": "chat",
+      "http": {
+        "method": "GET",
+        "path": "/scoutro/api/v1/chat/sessions",
+        "successStatus": 200
+      },
+      "parameters": {
+        "collection": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "in": "query",
+          "required": false,
+          "description": "Only sessions of this collection."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50,
+          "in": "query",
+          "required": false,
+          "description": "Sessions per page."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "in": "query",
+          "required": false,
+          "description": "Sessions to skip."
+        }
+      },
+      "returns": "ChatSessionList",
+      "errors": [
+        400,
+        401,
+        403,
+        429,
+        503
+      ],
+      "cli": "HTTP GET /scoutro/api/agent/v1/chat/sessions",
+      "agent": {
+        "grantable": true,
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "GET",
+          "path": "/scoutro/api/agent/v1/chat/sessions"
+        },
+        "grant": "chat.use",
+        "tool": {
+          "description": "Own chat sessions (own sessions of the agent). The latest first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token."
+        }
+      }
+    },
+    {
+      "name": "chat.sessions.create",
+      "description": "Its collection is fixed: 400 collection_required without a choice among several, 403 for a foreign one. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+      "mutating": true,
+      "auth": "admin",
+      "permission": "chat",
+      "http": {
+        "method": "POST",
+        "path": "/scoutro/api/v1/chat/sessions",
+        "successStatus": 201
+      },
+      "parameters": {
+        "collection": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Optional with exactly one collection; required with several and for every agent with the complete index.",
+          "in": "body",
+          "required": false
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "in": "body",
+          "required": false
+        },
+        "messages": {
+          "type": "array",
+          "description": "An earlier conversation of the browser; answered questions become the session's first ones.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "attachment": {
+                "$ref": "#/components/schemas/ChatAttachment"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "citations": {
+                "type": "object"
+              }
+            }
+          },
+          "in": "body",
+          "required": false
+        }
+      },
+      "returns": "ChatSession",
+      "errors": [
+        400,
+        401,
+        403,
+        409,
+        413,
+        415,
+        429,
+        503
+      ],
+      "cli": "HTTP POST /scoutro/api/agent/v1/chat/sessions",
+      "agent": {
+        "grantable": true,
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "POST",
+          "path": "/scoutro/api/agent/v1/chat/sessions"
+        },
+        "grant": "chat.use"
+      }
+    },
+    {
+      "name": "chat.sessions.get",
+      "description": "Questions and answers with their sources, the first one first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+      "mutating": false,
+      "auth": "admin",
+      "permission": "chat",
+      "http": {
+        "method": "GET",
+        "path": "/scoutro/api/v1/chat/sessions/{id}",
+        "successStatus": 200
+      },
+      "parameters": {
+        "id": {
+          "type": "string",
+          "pattern": "^cs_[0-9a-f]{32}$",
+          "in": "path",
+          "required": true,
+          "description": "Session id."
+        }
+      },
+      "returns": "ChatSessionMessages",
+      "errors": [
+        401,
+        403,
+        404,
+        429,
+        503
+      ],
+      "cli": "HTTP GET /scoutro/api/agent/v1/chat/sessions/{id}",
+      "agent": {
+        "grantable": true,
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "GET",
+          "path": "/scoutro/api/agent/v1/chat/sessions/{id}"
+        },
+        "grant": "chat.use",
+        "tool": {
+          "description": "Chat session with its messages (own sessions of the agent). Questions and answers with their sources, the first one first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token."
+        }
+      }
+    },
+    {
+      "name": "chat.sessions.rename",
+      "description": "Changes only the title. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+      "mutating": true,
+      "auth": "admin",
+      "permission": "chat",
+      "http": {
+        "method": "PATCH",
+        "path": "/scoutro/api/v1/chat/sessions/{id}",
+        "successStatus": 200
+      },
+      "parameters": {
+        "id": {
+          "type": "string",
+          "pattern": "^cs_[0-9a-f]{32}$",
+          "in": "path",
+          "required": true,
+          "description": "Session id."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Empty: the start of the first question again.",
+          "in": "body",
+          "required": true
+        }
+      },
+      "returns": "ChatSession",
+      "errors": [
+        400,
+        401,
+        403,
+        404,
+        415,
+        429,
+        503
+      ],
+      "cli": "HTTP PATCH /scoutro/api/agent/v1/chat/sessions/{id}",
+      "agent": {
+        "grantable": true,
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "PATCH",
+          "path": "/scoutro/api/agent/v1/chat/sessions/{id}"
+        },
+        "grant": "chat.use"
+      }
+    },
+    {
+      "name": "chat.sessions.delete",
+      "description": "Removes the session with every question, answer and attachment at once; an answer being written is stopped and not saved. No undo. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+      "mutating": true,
+      "auth": "admin",
+      "permission": "chat",
+      "http": {
+        "method": "DELETE",
+        "path": "/scoutro/api/v1/chat/sessions/{id}",
+        "successStatus": 200
+      },
+      "parameters": {
+        "id": {
+          "type": "string",
+          "pattern": "^cs_[0-9a-f]{32}$",
+          "in": "path",
+          "required": true,
+          "description": "Session id."
+        }
+      },
+      "returns": "ChatSessionDeleted",
+      "errors": [
+        401,
+        403,
+        404,
+        429,
+        503
+      ],
+      "cli": "HTTP DELETE /scoutro/api/agent/v1/chat/sessions/{id}",
+      "agent": {
+        "grantable": true,
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "DELETE",
+          "path": "/scoutro/api/agent/v1/chat/sessions/{id}"
+        },
+        "grant": "chat.use"
+      }
+    },
+    {
+      "name": "chat.sessions.ask",
+      "description": "Answers from the session's collection with sources, as one JSON object or as an event stream. Question and answer are saved together when the answer is complete; a client that disconnects finds it in the session later. System questions are for administrators (403 system_forbidden). A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+      "mutating": true,
+      "auth": "admin",
+      "permission": "chat",
+      "http": {
+        "method": "POST",
+        "path": "/scoutro/api/v1/chat/sessions/{id}/messages",
+        "successStatus": 200
+      },
+      "parameters": {
+        "id": {
+          "type": "string",
+          "pattern": "^cs_[0-9a-f]{32}$",
+          "in": "path",
+          "required": true,
+          "description": "Session id."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000,
+          "description": "Only the new question; the server adds the conversation.",
+          "in": "body",
+          "required": true
+        },
+        "search": {
+          "type": "string",
+          "enum": [
+            "local",
+            "no",
+            "auto",
+            "global"
+          ],
+          "default": "local",
+          "description": "local: search the session's collection for this question; no: answer from the conversation; auto: search only when a follow-up asks for it; global: also the YaCy network, administrators only.",
+          "in": "body",
+          "required": false
+        },
+        "stream": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: text/event-stream with the chunks of /v1/chat/completions; the last metadata line holds scoutro-session (saved, turn, title).",
+          "in": "body",
+          "required": false
+        },
+        "attachment": {
+          "$ref": "#/components/schemas/ChatAttachment",
+          "in": "body",
+          "required": false
+        }
+      },
+      "returns": "ChatAnswer",
+      "errors": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        413,
+        415,
+        429,
+        502,
+        503
+      ],
+      "cli": "HTTP POST /scoutro/api/agent/v1/chat/sessions/{id}/messages",
+      "agent": {
+        "grantable": true,
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "POST",
+          "path": "/scoutro/api/agent/v1/chat/sessions/{id}/messages"
+        },
+        "grant": "chat.use"
+      }
+    },
+    {
+      "name": "chat.sessions.messages.delete",
+      "description": "409 answer_running while an answer is written. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+      "mutating": true,
+      "auth": "admin",
+      "permission": "chat",
+      "http": {
+        "method": "DELETE",
+        "path": "/scoutro/api/v1/chat/sessions/{id}/messages/{turn}",
+        "successStatus": 200
+      },
+      "parameters": {
+        "id": {
+          "type": "string",
+          "pattern": "^cs_[0-9a-f]{32}$",
+          "in": "path",
+          "required": true,
+          "description": "Session id."
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "in": "path",
+          "required": true,
+          "description": "Number of the question."
+        },
+        "following": {
+          "type": "boolean",
+          "default": false,
+          "in": "query",
+          "required": false,
+          "description": "true: also every question after it."
+        }
+      },
+      "returns": "ChatSession",
+      "errors": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        429,
+        503
+      ],
+      "cli": "HTTP DELETE /scoutro/api/agent/v1/chat/sessions/{id}/messages/{turn}",
+      "agent": {
+        "grantable": true,
+        "risk": "write",
+        "scoped": true,
+        "presetable": false,
+        "kinds": [
+          "external"
+        ],
+        "presets": [],
+        "http": {
+          "method": "DELETE",
+          "path": "/scoutro/api/agent/v1/chat/sessions/{id}/messages/{turn}"
+        },
+        "grant": "chat.use"
       }
     },
     {
@@ -25429,6 +25883,370 @@
               }
             }
           }
+        }
+      }
+    },
+    "ChatSession": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "collection",
+        "questions",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^cs_[0-9a-f]{32}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "The given title, else the start of the first question, else empty."
+        },
+        "collection": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The only collection this session searches, fixed at its creation; null: the whole index (people with all collections)."
+        },
+        "questions": {
+          "type": "integer",
+          "description": "Answered questions, at most 200."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The last answer, else the creation."
+        },
+        "expiresAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "Agents: deleted then unless a question is answered before. null: kept until it is deleted."
+        },
+        "answering": {
+          "type": "boolean",
+          "description": "An answer is being written."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "false: the collection was withdrawn from this identity; the session can only be deleted."
+        }
+      }
+    },
+    "ChatSessionList": {
+      "type": "object",
+      "required": [
+        "sessions",
+        "total"
+      ],
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ChatSession"
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer",
+          "description": "Sessions this identity may keep."
+        }
+      }
+    },
+    "ChatMessage": {
+      "type": "object",
+      "required": [
+        "turn",
+        "role",
+        "content",
+        "createdAt"
+      ],
+      "properties": {
+        "turn": {
+          "type": "integer",
+          "description": "Number of the question; its answer has the same one."
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "description": "Answers are Markdown with [n] for source n."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "search": {
+          "type": "string",
+          "description": "Questions: the search mode."
+        },
+        "attachment": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Questions: file name of the attachment."
+        },
+        "sources": {
+          "type": "array",
+          "description": "Answers: the numbered sources.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "host": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "citations": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Answers: the citation check (invalid numbers, unsupported statements, unknown links)."
+        }
+      }
+    },
+    "ChatSessionMessages": {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/ChatSession"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ChatMessage"
+              }
+            },
+            "pending": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "The question being answered.",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ChatSessionDeleted": {
+      "type": "object",
+      "properties": {
+        "deleted": {
+          "type": "string"
+        }
+      }
+    },
+    "ChatAnswer": {
+      "type": "object",
+      "required": [
+        "session",
+        "message"
+      ],
+      "properties": {
+        "session": {
+          "$ref": "#/components/schemas/ChatSession"
+        },
+        "message": {
+          "$ref": "#/components/schemas/ChatMessage"
+        }
+      }
+    },
+    "AgentChatSessionCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Optional with exactly one collection; required with several and for every agent with the complete index."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    },
+    "ChatSessionCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Optional with exactly one collection; required with several and for every agent with the complete index."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "messages": {
+          "type": "array",
+          "description": "An earlier conversation of the browser; answered questions become the session's first ones.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "attachment": {
+                "$ref": "#/components/schemas/ChatAttachment"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "citations": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ChatAttachment": {
+      "type": "object",
+      "required": [
+        "dataUrl"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 10485760,
+          "description": "PNG, JPEG or a text file as a base64 data URL."
+        }
+      }
+    },
+    "ChatSessionRename": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Empty: the start of the first question again."
+        }
+      }
+    },
+    "AgentChatQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "content"
+      ],
+      "properties": {
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Only the new question; the server adds the conversation."
+        },
+        "search": {
+          "type": "string",
+          "enum": [
+            "local",
+            "no",
+            "auto",
+            "global"
+          ],
+          "default": "local",
+          "description": "local: search the session's collection for this question; no: answer from the conversation; auto: search only when a follow-up asks for it; global: also the YaCy network, administrators only."
+        },
+        "stream": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: text/event-stream with the chunks of /v1/chat/completions; the last metadata line holds scoutro-session (saved, turn, title)."
+        }
+      }
+    },
+    "ChatQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "content"
+      ],
+      "properties": {
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000,
+          "description": "Only the new question; the server adds the conversation."
+        },
+        "search": {
+          "type": "string",
+          "enum": [
+            "local",
+            "no",
+            "auto",
+            "global"
+          ],
+          "default": "local",
+          "description": "local: search the session's collection for this question; no: answer from the conversation; auto: search only when a follow-up asks for it; global: also the YaCy network, administrators only."
+        },
+        "stream": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: text/event-stream with the chunks of /v1/chat/completions; the last metadata line holds scoutro-session (saved, turn, title)."
+        },
+        "attachment": {
+          "$ref": "#/components/schemas/ChatAttachment"
         }
       }
     },

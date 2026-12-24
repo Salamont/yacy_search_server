@@ -8,6 +8,8 @@ const base=process.env.SCOUTRO_URL, shots=process.env.SCOUTRO_SCREENSHOTS;
 assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
 const browser=await chromium.launch({executablePath:process.env.SCOUTRO_CHROMIUM_PATH,args:['--no-proxy-server']});
 withDigestSignIn(browser); // Digest credentials after the login page (digest-signin.mjs)
+// the request of a question: a saved chat of a signed-in caller, or the browser's chat of a guest
+const isQuestion = r => /\/(v1\/chat\/completions|chat\/sessions\/cs_[0-9a-f]{32}\/messages)$/.test(r.url());
 let checks=0;
 function check(v,m){assert.ok(v,m);checks++;}
 try {
@@ -18,7 +20,7 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   check((await page.goto(base+'/yacychat.html',{waitUntil:'networkidle'})).status()===200,'Chat shell');
   await page.locator('#userInput').fill('Wie viele Seiten?');
-  const reply=page.waitForResponse(r=>r.url()===base+'/v1/chat/completions' && r.status()===200);
+  const reply=page.waitForResponse(r=>isQuestion(r) && r.status()===200);
   await page.locator('#sendButton').click();
   const response=await reply;
   check((await response.headerValue('content-type')).includes('text/event-stream'),'Real SSE, no model configured');
@@ -27,7 +29,7 @@ try {
   const overflow=await page.evaluate(()=>({width:document.documentElement.scrollWidth,items:Array.from(document.querySelectorAll('body *')).filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right}))}));
   check(overflow.width<=width+1,'Chat/results fit viewport: '+JSON.stringify(overflow));
   await page.locator('#userInput').fill('/system unknown');
-  const failure=page.waitForResponse(r=>r.url()===base+'/v1/chat/completions' && r.status()===400);
+  const failure=page.waitForResponse(r=>isQuestion(r) && r.status()===400);
   await page.locator('#sendButton').click();await failure;
   await page.waitForFunction(()=>document.getElementById('chatMessages').textContent.includes('no web answer is substituted'));
   check((await page.locator('#chatMessages').innerText()).includes('no web answer is substituted'),'Unsupported system question displays clear API error');

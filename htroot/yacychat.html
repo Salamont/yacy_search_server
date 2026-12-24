@@ -860,7 +860,58 @@
       }
       .chat-sources-title { font-weight: 600; color: #0f1f3d; }
       .chat-sources li { margin: 4px 0; }
+      /* 9. Saved chats of a signed-in account: a list beside the conversation, above it on narrow screens. */
+      .chat-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; align-items: start; }
+      .chat-sessions {
+        position: sticky; top: 64px; max-height: calc(100vh - 84px); display: flex; flex-direction: column; gap: 10px; min-width: 0;
+        padding: 12px; background: var(--scoutro-surface, #fff);
+        border: 1px solid var(--scoutro-border, #dbe5f4); border-radius: var(--scoutro-radius, 12px);
+      }
+      .chat-layout [hidden] { display: none !important; }
+      .chat-sessions-bar { display: flex; gap: 8px; }
+      #chatSessions .chat-sessions-bar button, #chatSessions .chat-session-form button, #chatSessions .chat-sessions-import button {
+        min-height: 40px; padding: 6px 14px; border: 1px solid var(--scoutro-border, #dbe5f4); border-radius: 8px;
+        background: #fff; color: var(--scoutro-ink, #0f1f3d); font: inherit; font-weight: 600; cursor: pointer;
+      }
+      #chatSessions #newChatButton { flex: 1 1 auto; border-color: #1673ff; background: #1673ff; color: #fff; }
+      #chatSessions #newChatButton:hover { border-color: #0b4fc4; background: #0b4fc4; }
+      #chatSessions #toggleSessionsButton { display: none; }
+      .chat-sessions-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+      .chat-sessions-status { margin: 0; color: var(--scoutro-muted, #5b6b85); font-size: 14px; }
+      .chat-sessions-status:empty { display: none; }
+      .chat-sessions-status.is-error { color: #a12622; }
+      .chat-session-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+      .chat-session { border-radius: 8px; }
+      .chat-session:hover, .chat-session:focus-within { background: #f3f7fe; }
+      .chat-session.is-current { background: var(--scoutro-primary-soft, #e7f0ff); }
+      .chat-session-row { display: flex; flex-wrap: nowrap; align-items: center; }
+      #chatSessions .chat-session-row button { margin: 0; border: 0; border-radius: 8px; background: none; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
+      #chatSessions .chat-session-open { display: block; flex: 1 1 0; width: 0; min-width: 0; padding: 8px 4px 8px 10px; text-align: left; }
+      #chatSessions .chat-session-open:disabled { cursor: default; color: var(--scoutro-muted, #5b6b85); }
+      .chat-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--scoutro-ink, #0f1f3d); }
+      .is-current .chat-session-title { font-weight: 600; }
+      .chat-session-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--scoutro-muted, #5b6b85); }
+      #chatSessions .chat-session-row .chat-session-action { flex: 0 0 auto; width: 34px; min-width: 34px; min-height: 40px; padding: 0; color: var(--scoutro-muted, #5b6b85); }
+      #chatSessions .chat-session-row .chat-session-action:hover { color: var(--scoutro-ink, #0f1f3d); }
+      .chat-session-form { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px 10px; font-size: 14px; }
+      .chat-session-form p { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
+      #chatSessions .chat-session-form input {
+        flex: 1 1 100%; min-width: 0; min-height: 40px; padding: 6px 10px; border: 1px solid #8a99b3; border-radius: 8px; font: inherit; font-size: 16px;
+      }
+      #chatSessions .chat-session-form .is-danger { border-color: #a12622; background: #a12622; color: #fff; }
+      .chat-sessions-import { padding: 10px; border: 1px solid #f3dfae; border-radius: 8px; background: #fff8e6; color: #5c3d00; font-size: 14px; }
+      .chat-sessions-import p { margin: 0 0 8px; }
+      .chat-sessions-import div { display: flex; flex-wrap: wrap; gap: 8px; }
+      #chatSessions :is(button, input):focus-visible { outline: 3px solid #0b4fc4; outline-offset: 1px; }
+      @media (max-width: 1199px) {
+        .chat-layout { grid-template-columns: minmax(0, 1fr); }
+        .chat-sessions { position: static; max-height: none; }
+        #chatSessions #toggleSessionsButton { display: inline-block; }
+        .chat-sessions-body { display: none; max-height: 60vh; }
+        .chat-sessions.is-open .chat-sessions-body { display: flex; }
+      }
       @media (max-width: 767px) {
+        #chatSessions .chat-session-row .chat-session-action { width: 44px; min-width: 44px; min-height: 44px; }
         .scoutro-chat-header h1 { font-size: 22px; }
         .scoutro-chat-settings { padding: 10px 12px; }
         .scoutro-chat-settings .search-default-control { flex-wrap: wrap; }
@@ -900,9 +951,27 @@
     <header class="scoutro-chat-header">
       <h1>Scoutro Chat</h1>
       <p class="scoutro-chat-subtitle">AI search in your Scoutro index. Answers name their sources as [1], [2] … – check important facts on the linked pages.</p>
-      <p class="scoutro-chat-privacy">This chat is private. Scoutro keeps no history – only your browser remembers the current conversation.</p>
+      <p class="scoutro-chat-privacy">#(chatSessions)#This chat is private. Scoutro keeps no history – only your browser remembers the current conversation.::Your chats are saved on this Scoutro server until you delete them. Other accounts do not see them.::Your chats are saved on this Scoutro server until you delete them. Everyone who signs in with this administrator access sees them; other accounts do not.#(/chatSessions)#</p>
     </header>
 
+    #(chatSessions)#<div>::<div class="chat-layout">::<div class="chat-layout">#(/chatSessions)#
+      <nav class="chat-sessions" id="chatSessions" aria-label="Your chats" hidden="hidden">
+        <div class="chat-sessions-bar">
+          <button type="button" id="newChatButton">New chat</button>
+          <button type="button" id="toggleSessionsButton" aria-expanded="false" aria-controls="chatSessionsBody">Your chats</button>
+        </div>
+        <div class="chat-sessions-body" id="chatSessionsBody">
+          <div class="chat-sessions-import" id="chatImport" hidden="hidden">
+            <p>This browser still holds an earlier conversation that is not saved on the server.</p>
+            <div>
+              <button type="button" id="chatImportButton">Add to your chats</button>
+              <button type="button" id="chatImportDiscardButton">Remove from browser</button>
+            </div>
+          </div>
+          <p class="chat-sessions-status" id="chatSessionsStatus" role="status"></p>
+          <ul class="chat-session-list" id="chatSessionList"></ul>
+        </div>
+      </nav>
       <div class="chat-panel">
         <div class="chat-flow">
           <section class="scoutro-chat-settings" aria-label="Chat settings">
@@ -974,6 +1043,7 @@
           </div>
         </div>
       </div>
+    </div>
 
     <script src="js/highlight.min.js"></script>
     <script src="js/marked.umd.js"></script>
@@ -984,6 +1054,9 @@
     const SYSTEM_PROMPT = '#[system_prompt]#';
     const defaultApiHost = '';
     const P2P_MODE = #[p2p_mode]# === 1;
+    // Signed in: chats are sessions on the server (docs/SCOUTRO_CHAT_SESSIONS.md); a guest's chat stays in the browser.
+    const CHAT_SESSIONS = #(chatSessions)#false::true::true#(/chatSessions)#;
+    const SESSIONS_API = '/scoutro/api/v1/chat/sessions';
 
     // Messages for the error codes of /v1/chat/completions (see LLMAccess.java).
     const CHAT_ERRORS = {
@@ -994,7 +1067,14 @@
         llm_unreachable: 'The LLM endpoint is not reachable from the Scoutro server: check the hoststub in LLM Selection.',
         llm_auth_failed: 'The LLM endpoint rejected the credentials: check the API key in LLM Selection.',
         llm_error: 'The LLM endpoint answered with an error: see the Scoutro log for the HTTP status.',
-        collection_not_allowed: 'This collection is not available here: choose one of the listed collections or all collections.'
+        collection_not_allowed: 'This collection is not available here: choose one of the listed collections or all collections.',
+        unauthorized: 'You are no longer signed in. Sign in again; your saved chats are still there.',
+        session_not_found: 'This chat no longer exists. It was deleted, perhaps in another window.',
+        session_full: 'This chat has reached its maximum number of questions. Start a new chat.',
+        answer_running: 'The previous question of this chat is still being answered.',
+        too_many_sessions: 'You have reached the maximum number of saved chats. Delete chats that you no longer need.',
+        too_many_answers: 'Too many of your questions are being answered at the same time. Wait for one of them.',
+        chat_store_unavailable: 'The saved chats cannot be read or written at the moment. Please try again later.'
     };
 
     // Sources of an answer (scoutro-sources) and the citation check (scoutro-citations), see RAGProxyServlet.
@@ -1021,10 +1101,27 @@
         unexpected: 'Something went wrong in the chat page. Please reload the page and ask again.',
         failed: 'The answer could not be created:',
         allCollections: 'all collections',
+        untitled: 'New chat',
+        noSessions: 'No saved chats yet. Your first question starts one.',
+        notSaved: 'The answer was not saved.',
+        collectionFixed: 'A chat stays in its collection. Start a new chat to search another one.',
+        collectionWithdrawn: 'collection no longer available, can only be deleted',
+        answering: 'answer in progress',
+        rename: 'Rename chat',
+        remove: 'Delete chat',
+        confirmRemove: 'Delete this chat with all questions, answers and attachments? This cannot be undone.',
+        titleLabel: 'Title of the chat',
+        save: 'Save',
+        cancel: 'Cancel',
+        confirm: 'Delete',
+        attachAgain: 'The attachment of this question is not in the browser any more. Attach the file again if the question needs it.',
+        nothingToImport: 'The file has no answered question.',
         noStreaming: 'This browser cannot receive streamed answers. Please use a current browser.'
     };
     // An error whose message is meant for the reader; any other error is shown as CHAT_TEXT.unexpected.
     class ChatError extends Error {}
+    // The connection ended before the answer did; a saved chat gets the answer from the server afterwards.
+    class InterruptedError extends ChatError {}
     const COLLECTION_STORAGE_KEY = 'scoutro.chat.collection';
     const SEARCH_FILE_PREFIXES = ['scoutro-sources', 'search_result_'];
 
@@ -1051,7 +1148,13 @@
         searchOff: false, // the lens was switched off for this message: it is sent as search "no"
         searchDefault: P2P_MODE ? SEARCH_DEFAULTS.local : SEARCH_DEFAULTS.local,
         assistantSeen: false,
-        showSystem: false
+        showSystem: false,
+        // saved chats
+        session: null,    // the open chat as the server lists it; null: a new one, created with its first question
+        sessions: [],
+        view: 0,          // counts the opened chats: an answer that belongs to an earlier one is not shown
+        request: null,    // AbortController of the answer being read
+        sessionForm: null // {id, kind: 'rename'|'delete'}: the entry of the list that asks something
     };
 
     const dom = {
@@ -1076,7 +1179,16 @@
         searchDefaultLocal: document.getElementById('searchDefaultLocal'),
         searchDefaultGlobal: document.getElementById('searchDefaultGlobal'),
         collectionSelect: document.getElementById('collectionSelect'),
-        collectionCurrentValue: document.getElementById('collectionCurrentValue')
+        collectionHint: document.getElementById('collectionHint'),
+        collectionCurrentValue: document.getElementById('collectionCurrentValue'),
+        sessions: document.getElementById('chatSessions'),
+        sessionList: document.getElementById('chatSessionList'),
+        sessionsStatus: document.getElementById('chatSessionsStatus'),
+        newChatButton: document.getElementById('newChatButton'),
+        toggleSessionsButton: document.getElementById('toggleSessionsButton'),
+        chatImport: document.getElementById('chatImport'),
+        chatImportButton: document.getElementById('chatImportButton'),
+        chatImportDiscardButton: document.getElementById('chatImportDiscardButton')
     };
 
     // configure search default options based on P2P mode
@@ -1983,9 +2095,10 @@
         }
     }
 
-    function trimConversationFromIndex(index, reuseText) {
+    async function trimConversationFromIndex(index, reuseText) {
         if (typeof index !== 'number' || index < 0) return;
         const targetMessage = state.messages[index];
+        if (!await deleteSavedTurn(targetMessage, true)) return;
         state.messages = state.messages.slice(0, index);
         state.assistantSeen = state.messages.some(m => m.role === 'assistant');
         state.showSystem = false;
@@ -1994,14 +2107,16 @@
         updateClearChatVisibility();
         updateSystemToggleButton();
         setComposerAttachment(inferAttachmentFromContent(targetMessage?.content) || null);
+        if (targetMessage?.attachmentName && !state.attachment) appendMessage('system', CHAT_TEXT.attachAgain);
         dom.input.value = reuseText || '';
         resizeComposer();
         showComposer();
     }
 
-    function deleteConversationPair(userIndex) {
+    async function deleteConversationPair(userIndex) {
         if (typeof userIndex !== 'number' || userIndex < 0) return;
         if (!state.messages[userIndex] || state.messages[userIndex].role !== 'user') return;
+        if (!await deleteSavedTurn(state.messages[userIndex], false)) return;
         const nextMessage = state.messages[userIndex + 1];
         const removeCount = nextMessage && nextMessage.role === 'assistant' ? 2 : 1;
         state.messages.splice(userIndex, removeCount);
@@ -2036,6 +2151,15 @@
 
     function updateClearChatVisibility() {
         if (!dom.clearChatRow) return;
+        if (CHAT_SESSIONS) {
+            // deleting is in the list; uploading is possible at any time
+            dom.clearChatButton.hidden = true;
+            dom.toggleSystemButton.hidden = true;
+            dom.downloadChatButton.hidden = !state.assistantSeen;
+            dom.clearChatRow.style.visibility = 'visible';
+            dom.clearChatRow.style.pointerEvents = 'auto';
+            return;
+        }
         dom.clearChatRow.style.visibility = state.assistantSeen ? 'visible' : 'hidden';
         dom.clearChatRow.style.pointerEvents = state.assistantSeen ? 'auto' : 'none';
     }
@@ -2063,7 +2187,8 @@
     }
 
     function downloadChat() {
-        const payload = buildRequestPayload();
+        const payload = CHAT_SESSIONS ? { ...savedConversation(state.messages), title: state.session?.title, collection: state.config.collection || undefined }
+            : buildRequestPayload();
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -2075,9 +2200,17 @@
         URL.revokeObjectURL(url);
     }
 
-    function applyUploadedChat(payload) {
+    async function applyUploadedChat(payload) {
         if (!payload || !Array.isArray(payload.messages)) {
             appendMessage('system', 'Invalid chat file.');
+            return;
+        }
+        if (CHAT_SESSIONS) {
+            try {
+                await importConversation(payload);
+            } catch (err) {
+                appendMessage('system', err instanceof ChatError ? err.message : CHAT_TEXT.unexpected);
+            }
             return;
         }
         clearChatHistory();
@@ -2099,16 +2232,33 @@
         try {
             const text = await file.text();
             const parsed = JSON.parse(text);
-            applyUploadedChat(parsed);
+            await applyUploadedChat(parsed);
         } catch (err) {
             appendMessage('system', `Failed to load chat file: ${err.message}`);
         }
     }
 
     function ensureSystemMessage() {
+        if (CHAT_SESSIONS) return; // the server adds its own system prompt
         if (!state.messages.length || state.messages[0].role !== 'system') {
             state.messages.unshift({ role: 'system', content: state.config.systemPrompt });
         }
+    }
+
+    // Throws what the reader is told about a refused request.
+    async function refuse(response) {
+        let failure;
+        try { failure = await response.json(); } catch (_) { failure = null; }
+        const errorCode = typeof failure?.error?.code === 'string' ? failure.error.code : '';
+        if (Object.prototype.hasOwnProperty.call(CHAT_ERRORS, errorCode)) throw new ChatError(CHAT_ERRORS[errorCode]);
+        if (response.status === 429) throw new ChatError(CHAT_ERRORS.ai_shield_rate_limited);
+        // messages of client errors (4xx) are written for the reader; server errors may carry internals
+        if (failure?.error?.message && response.status < 500) throw new ChatError(String(failure.error.message));
+        if (response.status === 401 || response.status === 403) {
+            throw new ChatError('System data requires an authorized administrator or agent token. No web answer is substituted.');
+        }
+        console.warn('Chat request answered', response.status, failure);
+        throw new ChatError(`${CHAT_TEXT.serverError} (HTTP ${response.status}${errorCode ? ', ' + errorCode : ''})`);
     }
 
     async function streamChat(userMessage, assistantNode, options = {}) {
@@ -2140,30 +2290,25 @@
         if (state.config.collection) payload.collection = state.config.collection;
         const headers = { 'Content-Type': 'application/json' };
         let response;
+        let saved = null;   // what the server says about the stored answer
+        let streamError = null;
+        const view = state.view;
         try {
-            response = await fetch(state.config.apiHost.replace(/\/$/, '') + '/v1/chat/completions', {
-                method: 'POST',
-                headers,
-                body: JSON.stringify(payload)
-            });
+            if (CHAT_SESSIONS) {
+                response = await askSession(userMessage);
+            } else {
+                response = await fetch(state.config.apiHost.replace(/\/$/, '') + '/v1/chat/completions', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify(payload)
+                });
+            }
         } catch (err) {
+            if (err instanceof ChatError) throw err;
             console.warn('Chat request failed', err);
             throw new ChatError(CHAT_TEXT.offline);
         }
-        if (!response.ok) {
-            let failure;
-            try { failure = await response.json(); } catch (_) { failure = null; }
-            const errorCode = typeof failure?.error?.code === 'string' ? failure.error.code : '';
-            if (Object.prototype.hasOwnProperty.call(CHAT_ERRORS, errorCode)) throw new ChatError(CHAT_ERRORS[errorCode]);
-            if (response.status === 429) throw new ChatError(CHAT_ERRORS.ai_shield_rate_limited);
-            // messages of client errors (4xx) are written for the reader; server errors may carry internals
-            if (failure?.error?.message && response.status < 500) throw new ChatError(String(failure.error.message));
-            if (response.status === 401 || response.status === 403) {
-                throw new ChatError('System data requires an authorized administrator or agent token. No web answer is substituted.');
-            }
-            console.warn('Chat request answered', response.status, failure);
-            throw new ChatError(`${CHAT_TEXT.serverError} (HTTP ${response.status}${errorCode ? ', ' + errorCode : ''})`);
-        }
+        if (!response.ok) await refuse(response);
         if (!response.body) {
             throw new ChatError(CHAT_TEXT.noStreaming);
         }
@@ -2192,7 +2337,7 @@
         let pending = '';
 
         const applySearchAttachment = parsed => {
-            if (searchApplied) return;
+            if (searchApplied || CHAT_SESSIONS) return; // a saved chat keeps its search results on the server
             if (!parsed) return;
             const searchName = parsed['search-filename'];
             const searchBase64 = parsed['search-text-base64'];
@@ -2253,6 +2398,8 @@
                 const parsed = JSON.parse(clean);
                 let toolMetadataChanged = false;
                 applySearchAttachment(parsed);
+                if (CHAT_SESSIONS && parsed['scoutro-session']) saved = parsed['scoutro-session'];
+                if (CHAT_SESSIONS && parsed.error) streamError = parsed.error;
                 if (Array.isArray(parsed['scoutro-sources'])) roundSources = parsed['scoutro-sources'];
                 if (parsed['scoutro-citations'] && typeof parsed['scoutro-citations'] === 'object') {
                     roundCitations = parsed['scoutro-citations'];
@@ -2362,12 +2509,14 @@
             try {
                 chunkRead = await reader.read();
             } catch (err) {
+                if (view !== state.view) return;
                 console.warn('Chat stream interrupted', err);
-                throw new ChatError(CHAT_TEXT.interrupted);
+                throw new InterruptedError(CHAT_TEXT.interrupted);
             }
             const { value, done: readerDone } = chunkRead;
             if (readerDone) break;
             const chunk = decoder.decode(value, { stream: true });
+            if (view !== state.view) return;
             if (!focusShown && chunk && chunk.trim() && typeof onFirstToken === 'function') {
                 focusShown = true;
                 onFirstToken();
@@ -2380,6 +2529,12 @@
         if (!focusShown && typeof onFirstToken === 'function') {
             focusShown = true;
             onFirstToken();
+        }
+        if (view !== state.view) return;
+        if (CHAT_SESSIONS && !saved?.saved) {
+            if (!streamError) throw new InterruptedError(CHAT_TEXT.interrupted);
+            const code = String(streamError.code || '');
+            throw new ChatError(`${Object.prototype.hasOwnProperty.call(CHAT_ERRORS, code) ? CHAT_ERRORS[code] : CHAT_TEXT.serverError} ${CHAT_TEXT.notSaved}`);
         }
         if (pushUserToState) {
             state.messages.push(userMessage);
@@ -2406,6 +2561,12 @@
             assistantMessage.display = assistantText && assistantText.trim()
                 ? assistantText
                 : `Tool call: ${normalizedToolCalls.map(call => call?.function?.name || 'tool').join(', ')}`;
+        }
+        if (saved) {
+            assistantMessage.turn = saved.turn;
+            const asked = state.messages[state.messages.length - 1];
+            if (asked?.role === 'user') asked.turn = saved.turn;
+            state.session = { ...state.session, ...saved };
         }
         state.messages.push(assistantMessage);
         state.assistantSeen = true;
@@ -2563,7 +2724,7 @@
         for (let i = 0; i < state.messages.length; i++) {
             const msg = state.messages[i];
             if (msg.role === 'system' && !state.showSystem) continue;
-            appendMessage(msg.role, messageDisplayText(msg), { skipScroll: true, skipVisibilityUpdate: true, messageIndex: i, attachment: inferAttachmentFromContent(msg.content), toolCalls: msg.tool_calls, toolResults: msg.tool_results, sources: msg.sources, citations: msg.citations });
+            appendMessage(msg.role, messageDisplayText(msg), { skipScroll: true, skipVisibilityUpdate: true, messageIndex: i, attachment: inferAttachmentFromContent(msg.content) || (msg.attachmentName ? { name: msg.attachmentName, nameOnly: true } : null), toolCalls: msg.tool_calls, toolResults: msg.tool_results, sources: msg.sources, citations: msg.citations });
         }
         updateClearChatVisibility();
         updateSystemToggleButton();
@@ -2708,6 +2869,7 @@
     }
 
     function persistConversation() {
+        if (CHAT_SESSIONS) return;
         const payload = buildRequestPayload();
         writeVfsJson(CHAT_VFS_PATH, payload).catch(err => {
             console.warn('Failed to persist conversation', err);
@@ -3142,7 +3304,7 @@
         if (!anchor) return;
         const handler = () => {
             const attachment = typeof attachmentProvider === 'function' ? attachmentProvider() : attachmentProvider;
-            if (!attachment) return;
+            if (!attachment || attachment.nameOnly) return;
             showAttachmentPopover(anchor, attachment);
         };
         anchor.addEventListener('mouseenter', handler);
@@ -3192,6 +3354,7 @@
         const prompt = dom.input.value.trim();
         if (!prompt) return;
         ensureSystemMessage();
+        const view = state.view;
         const userMessage = buildUserMessage(prompt);
         // add user message to state immediately so edit/trim is available right away
         const userEntry = { ...userMessage };
@@ -3209,16 +3372,22 @@
         try {
             await streamChat(userMessage, assistantNode, { onFirstToken: showComposer, includeUserInPayload: false, pushUserToState: false, currentUserIndex: userIndex });
         } catch (err) {
+            if (view !== state.view) return; // another chat is open; the server finishes and saves the answer
+            if (err instanceof InterruptedError && state.session && await reopenSession()) return;
             if (assistantNode && assistantNode.dataset.pendingReply === 'true') {
                 assistantNode.closest('.chat-turn')?.remove();
             }
             if (!(err instanceof ChatError)) console.warn('Chat turn failed', err);
             appendMessage('system', `${CHAT_TEXT.failed} ${err instanceof ChatError ? err.message : CHAT_TEXT.unexpected}`);
             showComposer();
+            if (CHAT_SESSIONS) await dropEmptySession();
         } finally {
-            state.busy = false;
-            dom.sendButton.disabled = false;
-            showComposer();
+            if (view === state.view) {
+                state.busy = false;
+                dom.sendButton.disabled = false;
+                showComposer();
+                if (CHAT_SESSIONS) await loadSessions();
+            }
         }
     });
 
@@ -3307,10 +3476,442 @@
     });
     window.addEventListener('resize', resizeComposer);
 
+    // ---- saved chats (sessions) of a signed-in account ----
+
+    async function sessionCall(method, path, body, signal) {
+        const options = { method, cache: 'no-store', signal };
+        if (body !== undefined) {
+            options.headers = { 'Content-Type': 'application/json' };
+            options.body = JSON.stringify(body);
+        }
+        let response;
+        try {
+            response = await fetch(SESSIONS_API + path, options); // env/scoutro/scoutro.js adds the CSRF value
+        } catch (err) {
+            throw new ChatError(CHAT_TEXT.offline);
+        }
+        if (!response.ok) await refuse(response);
+        return response.json();
+    }
+
+    function setSessionsStatus(text, isError) {
+        dom.sessionsStatus.textContent = text || '';
+        dom.sessionsStatus.classList.toggle('is-error', Boolean(isError));
+    }
+
+    function sessionProblem(err) {
+        if (!(err instanceof ChatError)) console.warn('Saved chats', err);
+        setSessionsStatus(err instanceof ChatError ? err.message : CHAT_TEXT.unexpected, true);
+    }
+
+    async function loadSessions() {
+        try {
+            const sessions = [];
+            for (let total = 1; sessions.length < total;) {
+                const list = await sessionCall('GET', `?limit=200&offset=${sessions.length}`);
+                if (!list.sessions?.length) break;
+                sessions.push(...list.sessions);
+                total = list.total;
+            }
+            state.sessions = sessions;
+            setSessionsStatus(state.sessions.length ? '' : CHAT_TEXT.noSessions);
+            const current = state.session && state.sessions.find(entry => entry.id === state.session.id);
+            if (current) state.session = current;
+            if (!state.sessionForm) renderSessions(); // an open form keeps what is typed; closing it shows the new list
+            window.clearTimeout(state.sessionsTimer);
+            if (state.sessions.some(entry => entry.answering)) state.sessionsTimer = window.setTimeout(loadSessions, 3000);
+        } catch (err) {
+            sessionProblem(err);
+        }
+    }
+
+    function sessionButton(className, label, text, handler) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = className;
+        if (label) {
+            button.title = label;
+            button.setAttribute('aria-label', label);
+        }
+        if (text) button.textContent = text;
+        button.addEventListener('click', handler);
+        return button;
+    }
+
+    function renderSessions() {
+        // the list is refreshed in the background too: it keeps its position and the keyboard focus
+        const focused = dom.sessionList.contains(document.activeElement) ? document.activeElement : null;
+        const focusedId = focused?.closest('.chat-session')?.dataset.sessionId;
+        const focusedAction = focused?.dataset.action;
+        const scrolled = dom.sessionList.parentElement.scrollTop;
+        dom.sessionList.textContent = '';
+        for (const session of state.sessions) {
+            const title = session.title || CHAT_TEXT.untitled;
+            const item = document.createElement('li');
+            item.className = 'chat-session';
+            item.dataset.sessionId = session.id;
+            const current = state.session?.id === session.id;
+            item.classList.toggle('is-current', current);
+            const row = document.createElement('div');
+            row.className = 'chat-session-row';
+            const open = sessionButton('chat-session-open', '', '', () => openSession(session.id));
+            open.dataset.action = 'open';
+            if (current) open.setAttribute('aria-current', 'true');
+            open.disabled = !session.available;
+            const name = document.createElement('span');
+            name.className = 'chat-session-title';
+            name.textContent = title;
+            name.title = title;
+            const meta = document.createElement('span');
+            meta.className = 'chat-session-meta';
+            const when = new Date(session.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+            meta.textContent = [when, session.collection || CHAT_TEXT.allCollections,
+                !session.available ? CHAT_TEXT.collectionWithdrawn : session.answering ? CHAT_TEXT.answering : ''].filter(Boolean).join(' · ');
+            open.append(name, meta);
+            row.appendChild(open);
+            for (const [kind, icon, label] of [['rename', 'glyphicon-pencil', CHAT_TEXT.rename], ['delete', 'glyphicon-trash', CHAT_TEXT.remove]]) {
+                if (kind === 'rename' && !session.available) continue;
+                const action = sessionButton('chat-session-action', `${label}: ${title}`, '', () => showSessionForm(session.id, kind));
+                action.dataset.action = kind;
+                const glyph = document.createElement('span');
+                glyph.className = `glyphicon ${icon}`;
+                glyph.setAttribute('aria-hidden', 'true');
+                action.appendChild(glyph);
+                row.appendChild(action);
+            }
+            item.appendChild(row);
+            if (state.sessionForm?.id === session.id) item.appendChild(sessionForm(session, state.sessionForm.kind));
+            dom.sessionList.appendChild(item);
+        }
+        dom.sessionList.parentElement.scrollTop = scrolled;
+        if (focusedId) focusSessionAction(focusedId, focusedAction || 'open');
+    }
+
+    function sessionForm(session, kind) {
+        const form = document.createElement('form');
+        form.className = 'chat-session-form';
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        let title = null;
+        if (kind === 'rename') {
+            title = document.createElement('input');
+            title.type = 'text';
+            title.maxLength = 120;
+            title.value = session.title || '';
+            title.setAttribute('aria-label', CHAT_TEXT.titleLabel);
+            form.appendChild(title);
+            submit.textContent = CHAT_TEXT.save;
+        } else {
+            const question = document.createElement('p');
+            question.textContent = CHAT_TEXT.confirmRemove;
+            form.appendChild(question);
+            submit.textContent = CHAT_TEXT.confirm;
+            submit.className = 'is-danger';
+        }
+        form.append(submit, sessionButton('', '', CHAT_TEXT.cancel, () => closeSessionForm(true)));
+        form.addEventListener('keydown', event => {
+            if (event.key === 'Escape') closeSessionForm(true);
+        });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            submit.disabled = true;
+            try {
+                if (title) await sessionCall('PATCH', '/' + session.id, { title: title.value });
+                else await sessionCall('DELETE', '/' + session.id);
+            } catch (err) {
+                closeSessionForm(true);
+                sessionProblem(err);
+                return;
+            }
+            state.sessionForm = null;
+            if (!title && state.session?.id === session.id) startNewChat();
+            await loadSessions();
+            if (title) focusSessionAction(session.id, 'rename');
+            else dom.newChatButton.focus();
+        });
+        return form;
+    }
+
+    function showSessionForm(id, kind) {
+        state.sessionForm = { id, kind };
+        renderSessions();
+        const form = dom.sessionList.querySelector('.chat-session-form');
+        const target = form?.querySelector('input') || form?.querySelector('button:not([type="submit"])');
+        target?.focus();
+        if (target instanceof HTMLInputElement) target.select();
+        form?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function closeSessionForm(restoreFocus) {
+        const form = state.sessionForm;
+        state.sessionForm = null;
+        renderSessions();
+        if (form && restoreFocus) focusSessionAction(form.id, form.kind);
+    }
+
+    function focusSessionAction(id, kind) {
+        Array.from(dom.sessionList.children).find(item => item.dataset.sessionId === id)?.querySelector(`[data-action="${kind}"]`)?.focus({ preventScroll: true });
+    }
+
+    // Leaves the open chat; the server completes and saves an answer that is still being written.
+    function changeView(session, messages) {
+        state.view++;
+        state.request?.abort();
+        state.request = null;
+        state.busy = false;
+        dom.sendButton.disabled = false;
+        state.session = session;
+        state.messages = messages;
+        try {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search + (session ? '#chat=' + session.id : ''));
+        } catch (err) {
+            // the address then does not name the chat
+        }
+        showSessionScope();
+        renderConversation();
+        renderSessions();
+    }
+
+    // A chat stays in its collection: the list is only for a new one.
+    function showSessionScope() {
+        const fixed = Boolean(state.session);
+        if (fixed) applyCollectionSetting(state.session.collection || '', false);
+        dom.collectionSelect.disabled = fixed;
+        dom.collectionHint.dataset.hint = dom.collectionHint.dataset.hint || dom.collectionHint.textContent;
+        dom.collectionHint.textContent = fixed ? CHAT_TEXT.collectionFixed : dom.collectionHint.dataset.hint;
+        if (fixed) dom.collectionCurrentValue.textContent = state.session.collection || CHAT_TEXT.allCollections;
+    }
+
+    function setSessionsOpen(open) {
+        dom.sessions.classList.toggle('is-open', open);
+        dom.toggleSessionsButton.setAttribute('aria-expanded', String(open));
+    }
+
+    function startNewChat() {
+        changeView(null, []);
+        applyCollectionSetting(readCollectionSetting(), false);
+        clearAttachment();
+        setSessionsOpen(false);
+        setSessionsStatus(state.sessions.length ? '' : CHAT_TEXT.noSessions);
+        showComposer();
+    }
+
+    // The messages of a session as the page keeps them.
+    function sessionMessages(session) {
+        return (session.messages || []).map(message => {
+            const entry = { role: message.role, content: message.content, turn: message.turn };
+            if (message.role === 'assistant') {
+                entry.sources = message.sources;
+                if (message.citations) entry.citations = message.citations;
+            } else if (message.attachment) {
+                entry.attachmentName = message.attachment;
+            }
+            return entry;
+        });
+    }
+
+    async function openSession(id) {
+        try {
+            const session = await sessionCall('GET', '/' + encodeURIComponent(id));
+            showSession(session);
+            setSessionsOpen(false);
+            setSessionsStatus('');
+            return true;
+        } catch (err) {
+            await loadSessions();
+            sessionProblem(err);
+            return false;
+        }
+    }
+
+    function showSession(session) {
+        changeView(session, sessionMessages(session));
+        if (!session.pending) return;
+        // the answer to the last question is still being written (the page was reloaded or left meanwhile)
+        state.messages.push({ role: 'user', content: session.pending.content });
+        renderConversation();
+        state.busy = true;
+        dom.sendButton.disabled = true;
+        appendMessage('assistant', CHAT_TEXT.writing).dataset.pendingReply = 'true';
+        waitForAnswer(session, state.view);
+    }
+
+    async function waitForAnswer(session, view) {
+        for (;;) {
+            await new Promise(resolve => window.setTimeout(resolve, 1500));
+            if (view !== state.view) return;
+            let now;
+            try {
+                now = await sessionCall('GET', '/' + session.id);
+            } catch (err) {
+                if (view !== state.view) return;
+                if (err.message === CHAT_TEXT.offline) continue;
+                startNewChat();
+                await loadSessions();
+                sessionProblem(err);
+                return;
+            }
+            if (view !== state.view) return;
+            if (now.pending) continue;
+            changeView(now, sessionMessages(now));
+            if (now.questions <= session.questions) appendMessage('system', `${CHAT_TEXT.failed} ${CHAT_TEXT.serverError}`);
+            await loadSessions();
+            return;
+        }
+    }
+
+    // After a lost connection: whether the server is still answering or has the answer; then it is shown.
+    async function reopenSession() {
+        const view = state.view;
+        try {
+            const session = await sessionCall('GET', '/' + state.session.id);
+            if (view !== state.view) return true;
+            if (!session.pending && session.questions <= (state.session.questions || 0)) return false;
+            showSession(session);
+            await loadSessions();
+            return true;
+        } catch (err) {
+            return false;
+        }
+    }
+
+    // Sends the new question; the first one creates the session.
+    async function askSession(userMessage) {
+        const request = new AbortController();
+        state.request = request;
+        const view = state.view;
+        if (!state.session) {
+            const session = await sessionCall('POST', '', state.config.collection ? { collection: state.config.collection } : {}, request.signal);
+            if (view !== state.view) {
+                sessionCall('DELETE', '/' + session.id).then(loadSessions, () => {}); // left before the question was sent
+                throw new ChatError(CHAT_TEXT.interrupted);
+            }
+            state.session = session;
+            window.history.replaceState(null, '', window.location.pathname + window.location.search + '#chat=' + session.id);
+            showSessionScope();
+        }
+        const body = { content: messageText(userMessage.content), search: userMessage.search || 'auto', stream: true };
+        const attachment = savedAttachment(userMessage.content);
+        if (attachment) body.attachment = attachment;
+        window.setTimeout(loadSessions, 500); // the list shows the chat while its answer is written
+        return fetch(`${SESSIONS_API}/${state.session.id}/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: request.signal
+        });
+    }
+
+    // A first question without an answer leaves no empty chat behind.
+    async function dropEmptySession() {
+        const session = state.session;
+        if (!session || session.questions > 0) return;
+        try {
+            const now = await sessionCall('GET', '/' + session.id);
+            if (now.pending || now.questions > 0) return;
+            await sessionCall('DELETE', '/' + session.id);
+        } catch (err) {
+            return; // it stays in the list and can be deleted there
+        }
+        if (state.session?.id !== session.id) return;
+        state.session = null;
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        showSessionScope();
+    }
+
+    // Deletes a stored question with its answer; true when the page may remove it too.
+    async function deleteSavedTurn(message, following) {
+        if (!CHAT_SESSIONS || !message?.turn || !state.session) return true;
+        if (state.busy) return false;
+        const view = state.view;
+        try {
+            state.session = await sessionCall('DELETE', `/${state.session.id}/messages/${message.turn}${following ? '?following=true' : ''}`);
+        } catch (err) {
+            appendMessage('system', err instanceof ChatError ? err.message : CHAT_TEXT.unexpected);
+            return false;
+        }
+        await loadSessions();
+        return view === state.view;
+    }
+
+    function savedAttachment(content) {
+        const attachment = isSearchAttachmentContent(content) ? null : inferAttachmentFromContent(content);
+        if (!attachment) return undefined;
+        // a text file may carry any media type of the operating system
+        const known = /^data:(image\/(png|jpeg)|text\/|application\/x-(tex|latex))/.test(attachment.dataUrl);
+        return { name: attachment.name, dataUrl: known ? attachment.dataUrl : attachment.dataUrl.replace(/^data:[^,]*,/, 'data:text/plain;base64,') };
+    }
+
+    // Answered questions as "POST sessions" and the download take them.
+    function savedConversation(messages) {
+        const out = [];
+        let asked = null;
+        for (const message of messages) {
+            if (message?.role === 'user') {
+                asked = { role: 'user', content: messageText(message.content), attachment: savedAttachment(message.content) || message.attachment };
+            } else if (message?.role === 'assistant' && asked) {
+                const answer = stripToolProtocolMarkup(stripThinkBlocks(messageText(message.content))).trim();
+                if (!answer) continue;
+                out.push(asked, { role: 'assistant', content: answer, sources: message.sources, citations: message.citations });
+                asked = null;
+            }
+        }
+        return { messages: out };
+    }
+
+    // An uploaded chat file or the conversation of an earlier version becomes a new session.
+    async function importConversation(payload) {
+        const body = savedConversation(payload.messages);
+        if (!body.messages.length) throw new ChatError(CHAT_TEXT.nothingToImport);
+        const collection = allowedCollections().includes(payload.collection) ? payload.collection : state.config.collection;
+        if (collection) body.collection = collection;
+        if (typeof payload.title === 'string') body.title = payload.title.slice(0, 120);
+        const session = await sessionCall('POST', '', body);
+        await openSession(session.id);
+        await loadSessions();
+    }
+
+    async function initializeSessions() {
+        dom.sessions.hidden = false;
+        updateClearChatVisibility();
+        const wanted = /^#chat=(cs_[0-9a-f]{32})$/.exec(window.location.hash);
+        const [, earlier] = await Promise.all([loadSessions(), readVfsJson(CHAT_VFS_PATH).catch(() => null)]);
+        dom.chatImport.hidden = !(Array.isArray(earlier?.messages) && savedConversation(earlier.messages).messages.length);
+        if (!dom.chatImport.hidden) setSessionsOpen(true);
+        if (wanted) await openSession(wanted[1]);
+        else changeView(null, []);
+    }
+
+    if (CHAT_SESSIONS) {
+        dom.newChatButton.addEventListener('click', startNewChat);
+        dom.toggleSessionsButton.addEventListener('click', () => setSessionsOpen(!dom.sessions.classList.contains('is-open')));
+        dom.chatImportButton.addEventListener('click', async () => {
+            dom.chatImportButton.disabled = true;
+            try {
+                await importConversation(await readVfsJson(CHAT_VFS_PATH));
+                await removeVfsPath(CHAT_VFS_PATH);
+                dom.chatImport.hidden = true;
+            } catch (err) {
+                sessionProblem(err);
+            } finally {
+                dom.chatImportButton.disabled = false;
+            }
+        });
+        dom.chatImportDiscardButton.addEventListener('click', async () => {
+            try {
+                await removeVfsPath(CHAT_VFS_PATH);
+                dom.chatImport.hidden = true;
+            } catch (err) {
+                sessionProblem(err);
+            }
+        });
+    }
+
     async function initializeChat() {
         applyCollectionSetting(readCollectionSetting(), false);
         await loadSearchDefault();
-        await hydrateConversation();
+        if (CHAT_SESSIONS) await initializeSessions();
+        else await hydrateConversation();
         updateSystemToggleButton();
         resizeComposer();
         updateClearChatVisibility();

@@ -25,6 +25,8 @@ import java.util.List;
 import net.yacy.ai.rag.ChatCollections;
 import net.yacy.cora.protocol.RequestHeader;
 import net.yacy.http.servlets.LLMAccess;
+import net.yacy.scoutro.access.Caller;
+import net.yacy.scoutro.access.Permission;
 import net.yacy.scoutro.api.CollectionCatalog;
 import net.yacy.search.Switchboard;
 import net.yacy.search.SwitchboardConstants;
@@ -90,6 +92,10 @@ public class yacychat {
             prop.putHTML("collections_" + i + "_label", name == null || name.equals(id) ? id : name + " · " + id);
         }
         prop.put("collections", collections.size());
+
+        // signed-in people get saved chats (docs/SCOUTRO_CHAT_SESSIONS.md): 1 their own, 2 those of the administrator access
+        final Caller caller = Caller.of(header);
+        prop.put("chatSessions", !caller.signedIn() || !caller.has(Permission.CHAT) ? 0 : caller.kind == Caller.Kind.ACCOUNT ? 1 : 2);
 
         // return rewrite properties
         return prop;

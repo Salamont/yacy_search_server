@@ -41,6 +41,7 @@ import net.yacy.scoutro.access.ScoutroPrincipal;
 import net.yacy.scoutro.access.SessionStore;
 import net.yacy.scoutro.access.SignInClient;
 import net.yacy.scoutro.access.WebAuth;
+import net.yacy.scoutro.chat.ChatSessions;
 
 /**
  * Sign-in, own account and user management of people
@@ -256,8 +257,9 @@ final class AccessApi {
                         body.get();
                         final Account removed = access.accounts.delete(name, caller.kind == Caller.Kind.ACCOUNT ? caller.name : null, access);
                         final int ended = access.endSessions(name);
-                        access.audit.record(caller.actor(), "user.deleted", removed.username(), "ok", "sessions=" + ended, client());
-                        return Json.obj("ok", true, "deleted", removed.username(), "sessionsEnded", ended);
+                        final int chats = ChatSessions.ownerRemoved(ChatSessions.Owner.account(removed.username()));
+                        access.audit.record(caller.actor(), "user.deleted", removed.username(), "ok", "sessions=" + ended + " chats=" + chats, client());
+                        return Json.obj("ok", true, "deleted", removed.username(), "sessionsEnded", ended, "chatSessionsDeleted", chats < 0 ? null : chats);
                     default:
                         expect(method, "GET", "PATCH", "DELETE");
                 }
@@ -326,6 +328,7 @@ final class AccessApi {
         spec.password = b.optString("password", "");
         spec.mustChangePassword = b.optBoolean("mustChangePassword", true);
         final Account a = access.accounts.create(spec, caller.actor(), access);
+        ChatSessions.ownerRemoved(ChatSessions.Owner.account(a.username())); // nothing of an earlier account with this name
         access.audit.record(caller.actor(), "user.created", a.username(), "ok", "role=" + a.role().id(), client());
         return userView(access, a);
     }

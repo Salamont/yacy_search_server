@@ -56,14 +56,17 @@ final class AgentApi {
         final BodySupplier body;
         /** Transport headers of {@code POST /mcp}; null for every other path. */
         final AgentMcp.Headers mcp;
+        /** the event stream of an answer (chat.use); null where nothing can be streamed */
+        final ChatSessionApi.Stream stream;
 
         Request(final String method, final List<String> path, final Map<String, String> query,
                 final String authorization, final String client, final String idempotencyKey, final BodySupplier body) {
-            this(method, path, query, authorization, client, idempotencyKey, body, null);
+            this(method, path, query, authorization, client, idempotencyKey, body, null, null);
         }
 
-        Request(final String method, final List<String> path, final Map<String, String> query, final String authorization,
-                final String client, final String idempotencyKey, final BodySupplier body, final AgentMcp.Headers mcp) {
+        Request(final String method, final List<String> path, final Map<String, String> query,
+                final String authorization, final String client, final String idempotencyKey, final BodySupplier body,
+                final AgentMcp.Headers mcp, final ChatSessionApi.Stream stream) {
             this.method = method;
             this.path = path;
             this.query = query;
@@ -72,6 +75,7 @@ final class AgentApi {
             this.idempotencyKey = idempotencyKey;
             this.body = body;
             this.mcp = mcp;
+            this.stream = stream;
         }
     }
 
@@ -83,8 +87,10 @@ final class AgentApi {
     /** Result of an agent request. */
     static final class Response {
         final int status;
-        /** Null for an answer without a body (202 to an MCP notification). */
+        /** null: the answer was streamed, or it has no body (202 to an MCP notification) */
         final JSONObject body;
+        /** a collection the request does not name itself, for the activity log; may be null */
+        String collection;
         final Map<String, String> headers = new LinkedHashMap<>();
 
         Response(final int status, final JSONObject body) {
@@ -317,6 +323,11 @@ final class AgentApi {
             case "hosts":
                 if (n != 2 || !"resolve".equals(p.get(1))) return notFound();
                 return "GET".equals(method) ? ok("host.resolve") : method(method, "GET");
+            case "chat": {
+                final String[] allowed = ChatSessionApi.methods(p.subList(1, n));
+                if (allowed == null) return notFound();
+                return java.util.Arrays.asList(allowed).contains(method) ? ok("chat.use") : method(method, allowed);
+            }
             case "collections":
                 if (n != 1) return notFound();
                 return "GET".equals(method) ? ok("collections.list") : method(method, "GET");
@@ -502,6 +513,8 @@ final class AgentApi {
         final String c = r.query.get("collection");
         if (c != null && !c.isEmpty()) {
             collections.add(c);
+        } else if (resp.collection != null) {
+            collections.add(resp.collection);
         }
         this.agents.audit.record(agent.id, token.publicId, action, ok ? "allow" : "deny", reason,
                 collections.isEmpty() ? Collections.emptyList() : collections, resp.status, r.client);

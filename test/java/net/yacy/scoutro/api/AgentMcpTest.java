@@ -69,7 +69,7 @@ public class AgentMcpTest {
 
     private AgentApi.Response send(final String http, final String authorization, final AgentMcp.Headers headers, final String body) {
         return this.api.handle(new AgentApi.Request(http, Arrays.asList("mcp"), new HashMap<>(), authorization, "10.1.2.3", null,
-                () -> Json.parseObject(body), headers));
+                () -> Json.parseObject(body), headers, null));
     }
 
     private AgentApi.Response legacy(final String body) {

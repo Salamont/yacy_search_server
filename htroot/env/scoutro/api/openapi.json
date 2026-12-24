@@ -21946,6 +21946,1633 @@
         "x-scoutro-permission": "admin"
       }
     },
+    "/v1/chat/sessions": {
+      "get": {
+        "operationId": "chat.sessions.list",
+        "summary": "Own chat sessions",
+        "description": "The latest first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "description": "Only sessions of this collection.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Sessions per page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Sessions to skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own chat sessions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSessionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required: the administrator (HTTP Digest) or a Scoutro session (cookie scoutro_session). The body is the server's HTML error page or a JSON error."
+          },
+          "403": {
+            "description": "Forbidden: cross-origin request, setting not on the allowlist, the signed-in account lacks the permission (forbidden) or the collection (collection_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "digest": []
+          },
+          {
+            "scoutroSession": []
+          }
+        ],
+        "x-scoutro-mutating": false,
+        "x-scoutro-permission": "chat"
+      },
+      "post": {
+        "operationId": "chat.sessions.create",
+        "summary": "New chat session",
+        "description": "Its collection is fixed: 400 collection_required without a choice among several, 403 for a foreign one. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+        "tags": [
+          "chat"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatSessionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New chat session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required: the administrator (HTTP Digest) or a Scoutro session (cookie scoutro_session). The body is the server's HTML error page or a JSON error."
+          },
+          "403": {
+            "description": "Forbidden: cross-origin request, setting not on the allowlist, the signed-in account lacks the permission (forbidden) or the collection (collection_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_sessions, session_full (200 questions) or answer_running (the previous question is still being answered).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body or attachment too large (people 12 MiB, agents 16 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "digest": []
+          },
+          {
+            "scoutroSession": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-permission": "chat"
+      }
+    },
+    "/agent/v1/chat/sessions": {
+      "get": {
+        "operationId": "agent.chat.sessions.list",
+        "summary": "Own chat sessions (own sessions of the agent)",
+        "description": "The latest first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        "tags": [
+          "agent",
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "description": "Only sessions of this collection.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Sessions per page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Sessions to skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own chat sessions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSessionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter), or 'collection:' or, for callers without the administrator role, '/heuristic' in the query (query_modifier_not_allowed), or a token in the URL (token_in_url).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": false,
+        "x-scoutro-agent-grants": [
+          "chat.use"
+        ]
+      },
+      "post": {
+        "operationId": "agent.chat.sessions.create",
+        "summary": "New chat session (own sessions of the agent)",
+        "description": "Its collection is fixed: 400 collection_required without a choice among several, 403 for a foreign one. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        "tags": [
+          "agent",
+          "chat"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentChatSessionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New chat session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter), or 'collection:' or, for callers without the administrator role, '/heuristic' in the query (query_modifier_not_allowed), or a token in the URL (token_in_url).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_sessions, session_full (200 questions) or answer_running (the previous question is still being answered).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body or attachment too large (people 12 MiB, agents 16 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-agent-grants": [
+          "chat.use"
+        ]
+      }
+    },
+    "/v1/chat/sessions/{id}": {
+      "get": {
+        "operationId": "chat.sessions.get",
+        "summary": "Chat session with its messages",
+        "description": "Questions and answers with their sources, the first one first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chat session with its messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSessionMessages"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required: the administrator (HTTP Digest) or a Scoutro session (cookie scoutro_session). The body is the server's HTML error page or a JSON error."
+          },
+          "403": {
+            "description": "Forbidden: cross-origin request, setting not on the allowlist, the signed-in account lacks the permission (forbidden) or the collection (collection_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "digest": []
+          },
+          {
+            "scoutroSession": []
+          }
+        ],
+        "x-scoutro-mutating": false,
+        "x-scoutro-permission": "chat"
+      },
+      "patch": {
+        "operationId": "chat.sessions.rename",
+        "summary": "Rename a chat session",
+        "description": "Changes only the title. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatSessionRename"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rename a chat session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required: the administrator (HTTP Digest) or a Scoutro session (cookie scoutro_session). The body is the server's HTML error page or a JSON error."
+          },
+          "403": {
+            "description": "Forbidden: cross-origin request, setting not on the allowlist, the signed-in account lacks the permission (forbidden) or the collection (collection_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "digest": []
+          },
+          {
+            "scoutroSession": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-permission": "chat"
+      },
+      "delete": {
+        "operationId": "chat.sessions.delete",
+        "summary": "Delete a chat session",
+        "description": "Removes the session with every question, answer and attachment at once; an answer being written is stopped and not saved. No undo. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSessionDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required: the administrator (HTTP Digest) or a Scoutro session (cookie scoutro_session). The body is the server's HTML error page or a JSON error."
+          },
+          "403": {
+            "description": "Forbidden: cross-origin request, setting not on the allowlist, the signed-in account lacks the permission (forbidden) or the collection (collection_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "digest": []
+          },
+          {
+            "scoutroSession": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-permission": "chat"
+      }
+    },
+    "/agent/v1/chat/sessions/{id}": {
+      "get": {
+        "operationId": "agent.chat.sessions.get",
+        "summary": "Chat session with its messages (own sessions of the agent)",
+        "description": "Questions and answers with their sources, the first one first. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        "tags": [
+          "agent",
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chat session with its messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSessionMessages"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found; for crawls also every crawl this agent did not start (crawl_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": false,
+        "x-scoutro-agent-grants": [
+          "chat.use"
+        ]
+      },
+      "patch": {
+        "operationId": "agent.chat.sessions.rename",
+        "summary": "Rename a chat session (own sessions of the agent)",
+        "description": "Changes only the title. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        "tags": [
+          "agent",
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatSessionRename"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rename a chat session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter), or 'collection:' or, for callers without the administrator role, '/heuristic' in the query (query_modifier_not_allowed), or a token in the URL (token_in_url).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found; for crawls also every crawl this agent did not start (crawl_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-agent-grants": [
+          "chat.use"
+        ]
+      },
+      "delete": {
+        "operationId": "agent.chat.sessions.delete",
+        "summary": "Delete a chat session (own sessions of the agent)",
+        "description": "Removes the session with every question, answer and attachment at once; an answer being written is stopped and not saved. No undo. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        "tags": [
+          "agent",
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSessionDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found; for crawls also every crawl this agent did not start (crawl_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-agent-grants": [
+          "chat.use"
+        ]
+      }
+    },
+    "/v1/chat/sessions/{id}/messages": {
+      "post": {
+        "operationId": "chat.sessions.ask",
+        "summary": "Ask a question in a chat session",
+        "description": "Answers from the session's collection with sources, as one JSON object or as an event stream. Question and answer are saved together when the answer is complete; a client that disconnects finds it in the session later. System questions are for administrators (403 system_forbidden). A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ask a question in a chat session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAnswer"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required: the administrator (HTTP Digest) or a Scoutro session (cookie scoutro_session). The body is the server's HTML error page or a JSON error."
+          },
+          "403": {
+            "description": "Forbidden: cross-origin request, setting not on the allowlist, the signed-in account lacks the permission (forbidden) or the collection (collection_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_sessions, session_full (200 questions) or answer_running (the previous question is still being answered).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body or attachment too large (people 12 MiB, agents 16 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "llm_unreachable, llm_auth_failed or llm_error: no complete answer; nothing was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "digest": []
+          },
+          {
+            "scoutroSession": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-permission": "chat"
+      }
+    },
+    "/agent/v1/chat/sessions/{id}/messages": {
+      "post": {
+        "operationId": "agent.chat.sessions.ask",
+        "summary": "Ask a question in a chat session (own sessions of the agent)",
+        "description": "Answers from the session's collection with sources, as one JSON object or as an event stream. Question and answer are saved together when the answer is complete; a client that disconnects finds it in the session later. System questions are for administrators (403 system_forbidden). A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        "tags": [
+          "agent",
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentChatQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ask a question in a chat session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAnswer"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter), or 'collection:' or, for callers without the administrator role, '/heuristic' in the query (query_modifier_not_allowed), or a token in the URL (token_in_url).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found; for crawls also every crawl this agent did not start (crawl_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_sessions, session_full (200 questions) or answer_running (the previous question is still being answered).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body or attachment too large (people 12 MiB, agents 16 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "llm_unreachable, llm_auth_failed or llm_error: no complete answer; nothing was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-agent-grants": [
+          "chat.use"
+        ]
+      }
+    },
+    "/v1/chat/sessions/{id}/messages/{turn}": {
+      "delete": {
+        "operationId": "chat.sessions.messages.delete",
+        "summary": "Delete a question with its answer",
+        "description": "409 answer_running while an answer is written. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found.",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "turn",
+            "in": "path",
+            "required": true,
+            "description": "Number of the question.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "following",
+            "in": "query",
+            "required": false,
+            "description": "true: also every question after it.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required: the administrator (HTTP Digest) or a Scoutro session (cookie scoutro_session). The body is the server's HTML error page or a JSON error."
+          },
+          "403": {
+            "description": "Forbidden: cross-origin request, setting not on the allowlist, the signed-in account lacks the permission (forbidden) or the collection (collection_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_sessions, session_full (200 questions) or answer_running (the previous question is still being answered).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "digest": []
+          },
+          {
+            "scoutroSession": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-permission": "chat"
+      }
+    },
+    "/agent/v1/chat/sessions/{id}/messages/{turn}": {
+      "delete": {
+        "operationId": "agent.chat.sessions.messages.delete",
+        "summary": "Delete a question with its answer (own sessions of the agent)",
+        "description": "409 answer_running while an answer is written. A session belongs to one identity; a foreign and an unknown id both answer 404 session_not_found. Needs the individual grant chat.use; knowledge graph facts only with kg.read. The sessions belong to the agent, not to its token.",
+        "tags": [
+          "agent",
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cs_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "turn",
+            "in": "path",
+            "required": true,
+            "description": "Number of the question.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "following",
+            "in": "query",
+            "required": false,
+            "description": "true: also every question after it.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (validation error; details.field names the parameter), or 'collection:' or, for callers without the administrator role, '/heuristic' in the query (query_modifier_not_allowed), or a token in the URL (token_in_url).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked agent token (missing_bearer, bearer_required, invalid_token, token_expired, token_revoked). Administrator credentials are never accepted here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this agent: agent_paused, agent_revoked, unknown_action, action_not_granted, action_not_allowed_for_kind, collection_not_in_scope or limit_exceeded:<limit>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found; for crawls also every crawl this agent did not start (crawl_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_sessions, session_full (200 questions) or answer_running (the previous question is still being answered).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ai_shield_rate_limited, rate_limited (the agent's requests per minute), daily_limit (the agent's questions of 24 hours) or too_many_answers (3 at the same time).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_chat_model or chat_store_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "x-scoutro-mutating": true,
+        "x-scoutro-agent-grants": [
+          "chat.use"
+        ]
+      }
+    },
     "/v1/chat/completions": {
       "post": {
         "operationId": "chat.completions",
@@ -39987,6 +41614,370 @@
           }
         }
       },
+      "ChatSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "collection",
+          "questions",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^cs_[0-9a-f]{32}$"
+          },
+          "title": {
+            "type": "string",
+            "description": "The given title, else the start of the first question, else empty."
+          },
+          "collection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The only collection this session searches, fixed at its creation; null: the whole index (people with all collections)."
+          },
+          "questions": {
+            "type": "integer",
+            "description": "Answered questions, at most 200."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last answer, else the creation."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Agents: deleted then unless a question is answered before. null: kept until it is deleted."
+          },
+          "answering": {
+            "type": "boolean",
+            "description": "An answer is being written."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "false: the collection was withdrawn from this identity; the session can only be deleted."
+          }
+        }
+      },
+      "ChatSessionList": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "total"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatSession"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "max": {
+            "type": "integer",
+            "description": "Sessions this identity may keep."
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": [
+          "turn",
+          "role",
+          "content",
+          "createdAt"
+        ],
+        "properties": {
+          "turn": {
+            "type": "integer",
+            "description": "Number of the question; its answer has the same one."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "description": "Answers are Markdown with [n] for source n."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "search": {
+            "type": "string",
+            "description": "Questions: the search mode."
+          },
+          "attachment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Questions: file name of the attachment."
+          },
+          "sources": {
+            "type": "array",
+            "description": "Answers: the numbered sources.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "citations": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Answers: the citation check (invalid numbers, unsupported statements, unknown links)."
+          }
+        }
+      },
+      "ChatSessionMessages": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ChatSession"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "messages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              },
+              "pending": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The question being answered.",
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ChatSessionDeleted": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatAnswer": {
+        "type": "object",
+        "required": [
+          "session",
+          "message"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/ChatSession"
+          },
+          "message": {
+            "$ref": "#/components/schemas/ChatMessage"
+          }
+        }
+      },
+      "AgentChatSessionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Optional with exactly one collection; required with several and for every agent with the complete index."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      },
+      "ChatSessionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Optional with exactly one collection; required with several and for every agent with the complete index."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "messages": {
+            "type": "array",
+            "description": "An earlier conversation of the browser; answered questions become the session's first ones.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "attachment": {
+                  "$ref": "#/components/schemas/ChatAttachment"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "citations": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChatAttachment": {
+        "type": "object",
+        "required": [
+          "dataUrl"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "dataUrl": {
+            "type": "string",
+            "maxLength": 10485760,
+            "description": "PNG, JPEG or a text file as a base64 data URL."
+          }
+        }
+      },
+      "ChatSessionRename": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Empty: the start of the first question again."
+          }
+        }
+      },
+      "AgentChatQuestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Only the new question; the server adds the conversation."
+          },
+          "search": {
+            "type": "string",
+            "enum": [
+              "local",
+              "no",
+              "auto",
+              "global"
+            ],
+            "default": "local",
+            "description": "local: search the session's collection for this question; no: answer from the conversation; auto: search only when a follow-up asks for it; global: also the YaCy network, administrators only."
+          },
+          "stream": {
+            "type": "boolean",
+            "default": false,
+            "description": "true: text/event-stream with the chunks of /v1/chat/completions; the last metadata line holds scoutro-session (saved, turn, title)."
+          }
+        }
+      },
+      "ChatQuestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32000,
+            "description": "Only the new question; the server adds the conversation."
+          },
+          "search": {
+            "type": "string",
+            "enum": [
+              "local",
+              "no",
+              "auto",
+              "global"
+            ],
+            "default": "local",
+            "description": "local: search the session's collection for this question; no: answer from the conversation; auto: search only when a follow-up asks for it; global: also the YaCy network, administrators only."
+          },
+          "stream": {
+            "type": "boolean",
+            "default": false,
+            "description": "true: text/event-stream with the chunks of /v1/chat/completions; the last metadata line holds scoutro-session (saved, turn, title)."
+          },
+          "attachment": {
+            "$ref": "#/components/schemas/ChatAttachment"
+          }
+        }
+      },
       "ChatRequest": {
         "type": "object",
         "required": [
@@ -40109,6 +42100,9 @@
     },
     {
       "name": "knowledge"
+    },
+    {
+      "name": "chat"
     }
   ]
 }

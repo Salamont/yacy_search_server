@@ -80,6 +80,8 @@ public class AgentCatalogTest {
             {"GET", "seo/hosts"}, {"GET", "seo/hosts/{host}"}, {"GET", "seo/hosts/{host}/pages"}, {"GET", "seo/pages/{id}"},
             {"GET", "reports/jobs"}, {"GET", "reports/jobs/{id}"}, {"GET", "reports/collections/{collection}"},
             {"GET", "reports/collections/{collection}/hosts"}, {"GET", "reports/hosts/{host}"},
+            {"GET", "chat/sessions"}, {"POST", "chat/sessions"}, {"GET", "chat/sessions/{id}"}, {"PATCH", "chat/sessions/{id}"},
+            {"DELETE", "chat/sessions/{id}"}, {"POST", "chat/sessions/{id}/messages"}, {"DELETE", "chat/sessions/{id}/messages/{turn}"},
             {"GET", "crawls/{id}"}, {"POST", "crawls/{id}/stop"}, {"GET", "system"}, {"GET", "config"}, {"PATCH", "config"},
             {"GET", "kg/entities"}, {"GET", "kg/entities/{id}"}, {"GET", "kg/entities/{id}/statements"}, {"GET", "kg/statements/{id}"},
             {"GET", "kg/statements/{id}/evidence"}, {"GET", "kg/hosts/{host}/entities"}, {"GET", "kg/sources/{docId}"},
