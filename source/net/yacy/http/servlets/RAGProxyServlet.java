@@ -404,12 +404,14 @@ public class RAGProxyServlet extends HttpServlet {
                     // "none found" only when the search found none, never when only the room was missing
                     if (!jobs.sources.isEmpty() || jobResult.jobs.isEmpty()) {
                         guard.addServerRules(messages, PromptGuard.jobSearchNote(jobResult.found, jobs.sources.size(), jobResult.gaps,
-                                jobResult.searched, jobResult.plan.criteria(), toolContext.scopeLabel()));
+                                jobResult.searched, jobResult.plan.criteria(), toolContext.scopeLabel(), jobResult.plan.employer(),
+                                jobResult.mentions, jobResult.pageOnly));
                     }
                     ConcurrentLog.info("RAGProxy", "runId=" + runId + " event=rag-jobsearch phase=end stage=" + result.stage + " followUp=" + goal.followUp
                             + " searched=" + jobResult.searched.size() + " found=" + jobResult.found + " lowerBound=" + jobResult.lowerBound() + " scanned="
                             + jobResult.scanned + " records=" + jobResult.records + " shown=" + jobs.sources.size() + " partial="
-                            + jobs.meta.optInt("partial") + " all=" + allJobs + " kind=" + kind + " gaps=" + jobResult.gaps.size()
+                            + jobs.meta.optInt("partial") + " all=" + allJobs + " kind=" + kind + " employer=" + (jobResult.plan.employer() != null)
+                            + " mentions=" + jobResult.mentions + " pageOnly=" + jobResult.pageOnly + " gaps=" + jobResult.gaps.size()
                             + " timedOut=" + jobResult.timedOut + " error=" + jobResult.error + " ms=" + jobResult.millis
                             + " phases=" + phases(jobResult.phases));
                 }
@@ -436,11 +438,12 @@ public class RAGProxyServlet extends HttpServlet {
                     final JSONArray namedJson = serviceBuilt.meta.optJSONArray("placeNamedBy");
                     for (int i = 0; namedJson != null && i < namedJson.length(); i++) named.add(namedJson.optInt(i));
                     guard.addServerRules(messages, PromptGuard.serviceSearchNote(services.found, serviceBuilt.sources.size(), services.gaps,
-                            services.searched, servicePlan.place, named, toolContext.scopeLabel()));
+                            services.searched, servicePlan.place, named, toolContext.scopeLabel(), services.undecided(), services.placeGaps));
                     ConcurrentLog.info("RAGProxy", "runId=" + runId + " event=rag-servicesearch phase=end stage=" + result.stage + " followUp="
                             + goal.followUp + " all=" + allProviders + " searched=" + services.searched.size() + " found=" + services.found
                             + " lowerBound=" + services.lowerBound() + " shown=" + serviceBuilt.sources.size() + " placeNamed=" + named.size()
-                            + " kind=" + kind + " servicePages=" + services.servicePages + " gaps=" + services.gaps.size() + " timedOut="
+                            + " kind=" + kind + " servicePages=" + services.servicePages + " gaps=" + services.gaps.size() + " placeOpen="
+                            + services.undecided() + " placeGaps=" + services.placeGaps.size() + " timedOut="
                             + services.timedOut + " ms=" + services.millis + " phases=" + phases(services.phases));
                 }
                 final int serviceCount = serviceBuilt == null ? 0 : serviceBuilt.sources.size();
