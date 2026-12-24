@@ -60,6 +60,10 @@ Page backend: `source/net/yacy/htroot/ScoutroAgentWizard_p.java` (logic in `sour
 
 The wizard is meant for people. Scripts that need an agent should use the wizard once and then work with the token on `/scoutro/api/agent/v1`. The UI route is `config.agentWizard`.
 
+## Grants for a marketplace portal
+
+In step 3 choose "Custom" and tick `jobs.search`, `providers.search` and, if needed, `index.document`; in step 2 tick only the portal's own collection. No preset contains these grants. See [Agents & Access](ScoutroAgents_p.md#grants-for-a-marketplace-portal).
+
 ## Crawl and status grants
 
 Crawl start requires an explicit granted Collection. In step 2 the collections are ticked in a list of existing collections; **New collection** creates one (display name, ID, optional description) and ticks it. No collection name is typed, and the server refuses a collection outside the list. Optional `host.resolve`/`collections.list` reads are scoped. Global `discovery.status` is admin-risk and absent from presets. No Discovery write permission is introduced.

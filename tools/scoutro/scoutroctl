@@ -165,6 +165,15 @@ def build_parser():
     s.add_argument("--lang", help="two-letter language code")
     s.add_argument("--collection", help="agent token only: one of the agent's collections")
 
+    for name, what in (("jobs", "job postings by subject or employer (needs the grant jobs.search)"),
+                       ("providers", "providers of a service, optionally for a place (needs the grant providers.search)")):
+        found = sub.add_parser(name, help=what)
+        found.add_argument("query", nargs="?" if name == "jobs" else None, help="subject of the postings" if name == "jobs" else "service or problem")
+        found.add_argument("--employer" if name == "jobs" else "--place")
+        found.add_argument("--collection", help="the one collection to search (an agent with one collection may leave it out)")
+        found.add_argument("--limit", type=int)
+        found.add_argument("--offset", type=int)
+
     ask = sub.add_parser("ask", help="structured DE/EN Scoutro system question; no web fallback")
     ask.add_argument("question")
     ask.add_argument("--collection")
@@ -189,6 +198,12 @@ def build_parser():
     ev.add_argument("--collection")
     ev.add_argument("--limit", type=int)
     ev.add_argument("--max-chars", type=int)
+
+    page = idx.add_parser("document", help="one indexed page by its URL: ids, dates, hash and text in parts")
+    page.add_argument("url")
+    page.add_argument("--offset", type=int, help="first character of the text (nextOffset of the previous part)")
+    page.add_argument("--max-chars", type=int)
+    page.add_argument("--collection")
 
     crawl = sub.add_parser("crawl", help="crawls").add_subparsers(dest="crawl_command", required=True)
     crawl.add_parser("list")
@@ -222,7 +237,10 @@ def build_parser():
     ents.add_argument("--audience", help="customer type, segment or company size (b2b, sme)")
     for name in ("entity", "statements", "statement", "evidence", "host", "source"):
         k = kg.add_parser(name)
-        k.add_argument("id", help={"host": "host name", "source": "Solr document id"}.get(name, "entity or statement ID"))
+        k.add_argument("id", nargs="?" if name == "source" else None,
+                       help={"host": "host name", "source": "Solr document id"}.get(name, "entity or statement ID"))
+        if name == "source":
+            k.add_argument("--url", help="the URL of the page, in place of its id")
         if name == "statements":
             k.add_argument("--direction", choices=["out", "in"])
             k.add_argument("--predicate")
@@ -280,6 +298,12 @@ def build_parser():
     exp_kind.add_argument("--history", action="store_true", help="full durable observations and audit events")
     exp.add_argument("--collection")
     exp.add_argument("--all", action="store_true")
+    be = kg.add_parser("business-export", help="the entities of one type with contacts, operators, services and evidence; --all: every one as one JSON line")
+    be.add_argument("--type", required=True, choices=["facility", "organization", "job"])
+    be.add_argument("--cursor")
+    be.add_argument("--limit", type=int)
+    be.add_argument("--collection")
+    be.add_argument("--all", action="store_true")
     ch = kg.add_parser("changes")
     ch.add_argument("--cursor")
     ch.add_argument("--limit", type=int)
@@ -385,6 +409,9 @@ def main(argv=None):
         result = client.call("GET", v1 + "/search", {"q": args.query, "limit": args.limit, "offset": args.offset,
                                                      "source": "network" if args.network else None, "lang": args.lang,
                                                      "collection": args.collection})
+    elif c in ("jobs", "providers"):
+        result = client.call("GET", v1 + "/search/" + c, {"q": args.query, "employer": getattr(args, "employer", None), "place": getattr(args, "place", None),
+                                                          "collection": args.collection, "limit": args.limit, "offset": args.offset})
     elif c == "index":
         if args.index_command == "browse":
             result = client.call("GET", v1 + "/index/browse", {"q": args.query, "collection": args.collection, "limit": args.limit, "offset": args.offset})
@@ -395,6 +422,9 @@ def main(argv=None):
         elif args.index_command == "evidence":
             result = client.call("GET", v1 + "/index/evidence", {"domain": args.domain, "collection": args.collection,
                                                                "limit": args.limit, "maxChars": args.max_chars})
+        elif args.index_command == "document":
+            result = client.call("GET", v1 + "/index/document", {"url": args.url, "offset": args.offset, "maxChars": args.max_chars,
+                                                               "collection": args.collection})
         else:
             result = client.call("GET", v1 + "/index/lookup", {"url": args.url, "host": args.host,
                                                                "collection": args.collection})
@@ -460,14 +490,18 @@ def main(argv=None):
             client.call("GET", "/v1/kg/export/download", {"format": args.format, "include": "history" if args.history else "evidence" if args.evidence else None,
                                                          "collection": args.collection}, raw=True)
             return 0
-        elif k == "export":
-            query = {"cursor": args.cursor, "limit": args.limit, "include": "history" if args.history else "evidence" if args.evidence else None,
-                     "collection": args.collection}
+        elif k in ("export", "business-export"):
+            path = "/kg/business" if k == "business-export" else "/kg/export"
+            query = {"cursor": args.cursor, "limit": args.limit, "collection": args.collection}
+            if k == "business-export":
+                query["type"] = args.type
+            else:
+                query["include"] = "history" if args.history else "evidence" if args.evidence else None
             if not args.all:
-                result = client.call("GET", v1 + "/kg/export", query)
+                result = client.call("GET", v1 + path, query)
             else:
                 while True:
-                    page = client.call("GET", v1 + "/kg/export", query)
+                    page = client.call("GET", v1 + path, query)
                     for record in page.get("items", []):
                         print(json.dumps(record, ensure_ascii=False, separators=(",", ":")))
                     if page.get("complete"):
@@ -510,8 +544,13 @@ def main(argv=None):
             paths = {"entities": "/kg/entities", "entity": "/kg/entities/%s", "statements": "/kg/entities/%s/statements",
                      "statement": "/kg/statements/%s", "evidence": "/kg/statements/%s/evidence",
                      "host": "/kg/hosts/%s/entities", "source": "/kg/sources/%s"}
-            path = paths[k] % q(args.id) if "%s" in paths[k] else paths[k]
             query = {"collection": args.collection}
+            if k == "source" and (args.id is None) == (args.url is None):
+                fail("usage", "give the document id or --url", 2)
+            if k == "source" and args.url is not None:
+                path, query["url"] = "/kg/sources", args.url
+            else:
+                path = paths[k] % q(args.id) if "%s" in paths[k] else paths[k]
             for name in ("q", "type", "host", "quality", "industry", "category", "audience", "direction", "predicate", "limit", "offset"):
                 if name != "host" or k == "entities":
                     query[name] = getattr(args, name, None)

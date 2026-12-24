@@ -110,6 +110,18 @@ public final class AgentActionRegistry {
         add(new Action("index.evidence", "Text evidence",
                 "Read URL, title and bounded text excerpts of the indexed pages of one domain.",
                 Risk.READ, true, "GET", "/index/evidence", true, ext, worker));
+        add(new Action("index.document", "Document by URL",
+                "Read the indexed text of one page by its exact URL in bounded slices, with its document ID, load date and content "
+                        + "hash; a page outside the granted collections counts as not indexed. Nothing is fetched.",
+                Risk.READ, true, "GET", "/index/document", false, ext, worker));
+        add(new Action("jobs.search", "Job search",
+                "Search the job postings of one granted collection by subject and employer: the whole list in pages, with "
+                        + "employer, place, dates, source page and how each posting shows the subject. No model is called.",
+                Risk.READ, true, "GET", "/search/jobs", false, ext, worker));
+        add(new Action("providers.search", "Provider search",
+                "Search the providers of a service, optionally at a place, in one granted collection: the whole list in pages, "
+                        + "with the evidence of service and place. No model is called.",
+                Risk.READ, true, "GET", "/search/providers", false, ext, worker));
         add(new Action("index.browse", "Browse index",
                 "Read bounded URL rows using literal host/URL input in granted collections; never fetches or crawls.",
                 Risk.READ, true, "GET", "/index/browse", false, ext, worker));

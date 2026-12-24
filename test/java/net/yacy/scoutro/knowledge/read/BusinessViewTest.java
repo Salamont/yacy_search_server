@@ -35,6 +35,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import net.yacy.scoutro.knowledge.KgConfig;
+import net.yacy.scoutro.knowledge.KgException;
 import net.yacy.scoutro.knowledge.KgPaths;
 import net.yacy.scoutro.knowledge.KgTestSupport;
 import net.yacy.scoutro.knowledge.budget.StorageGuard;
@@ -753,5 +754,120 @@ public class BusinessViewTest {
         assertTrue(notes.toString(), notes.contains("Verhinderungspflege stale"));
         assertTrue(notes.toString(), notes.contains("Tagespflege conflicting"));
         assertEquals("outdated prices after the current ones", "Verhinderungspflege stale", notes.get(notes.size() - 1));
+    }
+
+    // ------------------------------------------------------------------ the export by type (M6)
+
+    /** All records of a complete export in pages of {@code limit}; every page with one of the cursor's type. */
+    private static List<JSONObject> export(final BusinessExport export, final String type, final int limit, final Viewer v) throws Exception {
+        final List<JSONObject> out = new ArrayList<>();
+        String cursor = null;
+        for (int pages = 0; pages < 500; pages++) {
+            final JSONObject page = export.page(type, cursor, limit, v);
+            assertEquals(BusinessExport.SCHEMA, page.getString("schema"));
+            assertEquals(type, page.getString("type"));
+            final JSONArray items = page.getJSONArray("items");
+            assertTrue("page size", items.length() <= limit);
+            for (int i = 0; i < items.length(); i++) {
+                out.add(items.getJSONObject(i));
+            }
+            if (page.getBoolean("complete")) {
+                assertTrue(page.isNull("next"));
+                return out;
+            }
+            cursor = page.getString("next");
+        }
+        throw new AssertionError("the export did not end");
+    }
+
+    @Test
+    public void theExportCarriesContactsOperatorsServicesAndSources() throws Exception {
+        final Viewer v = viewer("edelsenior-web");
+        final BusinessExport export = new BusinessExport(this.reader);
+        final List<JSONObject> facilities = export(export, "facility", 1, v);
+        assertEquals("every facility once", new java.util.TreeSet<>(List.of("Haus Birke", "Haus Eiche")),
+                new java.util.TreeSet<>(strings(new JSONArray(facilities), "name")));
+        assertEquals(2, facilities.size());
+        final JSONObject birke = facilities.stream().filter(f -> "Haus Birke".equals(f.optString("name"))).findFirst().get();
+        assertEquals(entity("Haus Birke"), birke.getString("id"));
+        assertFalse(birke.getBoolean("type_unconfirmed"));
+        assertTrue(birke.has("possible_duplicates"));
+        final JSONObject postal = birke.getJSONObject("contacts").getJSONArray("postal_code").getJSONObject(0);
+        assertEquals("10115", postal.getString("value"));
+        assertFalse(postal.isNull("quality") || postal.isNull("last_confirmed"));
+        final JSONObject evidence = postal.getJSONArray("evidence").getJSONObject(0);
+        assertEquals("https://www.lindenhof.de/haus-birke", evidence.getString("url"));
+        assertFalse(evidence.isNull("kind") || evidence.isNull("loaded_at"));
+        final JSONObject operator = birke.getJSONArray("operators").getJSONObject(0);
+        assertEquals(entity("Lindenhof Pflege gGmbH"), operator.getJSONObject("entity").getString("id"));
+        assertEquals("operates", operator.getString("predicate"));
+        assertEquals("https://www.lindenhof.de/haus-birke", birke.getJSONObject("main_source").getString("url"));
+
+        final JSONObject operatorRecord = export(export, "organization", 25, v).stream()
+                .filter(o -> "Lindenhof Pflege gGmbH".equals(o.optString("name"))).findFirst().get();
+        final JSONArray services = operatorRecord.getJSONArray("services");
+        assertTrue(services.toString(), "care/tagespflege".equals(services.getJSONObject(0).getJSONArray("categories").getJSONObject(0).getString("value")));
+        assertFalse("each value names its newest evidence, not the list of its pages", operatorRecord.toString().contains("source_docs"));
+        assertEquals("no derived section", false, operatorRecord.has("suggestions") || operatorRecord.has("competitors"));
+
+        final List<JSONObject> jobs = export(export, "job", 2, v);
+        assertEquals(3, jobs.size());
+        final JSONObject open = jobs.stream().filter(j -> j.optString("title").startsWith("Pflegefachkraft")).findFirst().get();
+        assertEquals("open", open.getString("status"));
+        assertEquals("Lindenhof Pflege gGmbH", open.getJSONObject("employer").getJSONObject("entity").getString("name"));
+        assertEquals("https://www.lindenhof.de/karriere", open.getJSONArray("evidence").getJSONObject(0).getString("url"));
+    }
+
+    @Test
+    public void theExportStaysWithinTheViewersCollections() throws Exception {
+        final BusinessExport export = new BusinessExport(this.reader);
+        final String software = new JSONArray(export(export, "organization", 3, viewer("stackfinder-web"))).toString();
+        assertTrue(software.contains("PflegeSoft GmbH"));
+        assertFalse(software, software.contains("Lindenhof") || software.contains("lindenhof") || software.contains("edelsenior-web"));
+        assertEquals(0, export(export, "facility", 25, viewer("stackfinder-web")).size());
+        assertEquals("an unknown collection sees nothing", 0, export(export, "organization", 25, viewer("none")).size());
+        final String care = new JSONArray(export(export, "organization", 25, viewer("edelsenior-web"))).toString();
+        assertFalse(care, care.contains("PflegeSoft") || care.contains("stackfinder-web"));
+    }
+
+    @Test
+    public void aBoundedPageContinuesWhereItStopped() throws Exception {
+        final Viewer v = viewer("edelsenior-web");
+        final List<String> all = strings(new JSONArray(export(new BusinessExport(this.reader), "organization", 25, v)), "id");
+        assertTrue(all.size() >= 1);
+        assertEquals("one row looked at per page: pages without an entity, none lost", all,
+                strings(new JSONArray(export(new BusinessExport(this.reader, 1, 1_500L), "organization", 25, v)), "id"));
+        assertEquals("no time left after the first entity", strings(new JSONArray(export(new BusinessExport(this.reader), "job", 25, v)), "id"),
+                strings(new JSONArray(export(new BusinessExport(this.reader, 20_000, -1L), "job", 25, v)), "id"));
+    }
+
+    @Test
+    public void theExportCursorIsBoundToItsTypeAndDataset() throws Exception {
+        final BusinessExport export = new BusinessExport(this.reader);
+        final JSONObject first = export.page("job", null, 1, Viewer.ALL);
+        final String next = first.getString("next");
+        final String epoch = first.getString("epoch");
+        final long seq = first.getLong("as_of_seq");
+        assertEquals(epoch + ":" + seq, first.getString("next_changes"));
+        final String[][] bad = {{"facility", next, KgException.INVALID_CURSOR}, {"job", "nonsense", KgException.INVALID_CURSOR},
+                {"job", epoch + ":" + (seq + 100) + ":j0", KgException.INVALID_CURSOR}, {"job", "0123456789abcdef:" + seq + ":j0", KgException.EPOCH_CHANGED}};
+        for (final String[] b : bad) {
+            try {
+                export.page(b[0], b[1], 1, Viewer.ALL);
+                throw new AssertionError(b[1]);
+            } catch (final KgException e) {
+                assertEquals(b[2], e.code());
+            }
+        }
+    }
+
+    @Test
+    public void jobsSwitchedOffAreToldAsLeftOut() throws Exception {
+        final KgReader hidden = new KgReader(this.store, KgTestSupport.config(KgTestSupport.enabled(KgConfig.JOBS_COLLECTIONS, "*",
+                KgConfig.JOBS_DISPLAY_COLLECTIONS, "stackfinder-web")), () -> this.now);
+        final JSONObject page = new BusinessExport(hidden).page("job", null, 25, hidden.viewer(List.of("edelsenior-web")));
+        assertEquals(0, page.getJSONArray("items").length());
+        assertEquals(3, page.getInt("left_out_by_setting"));
+        assertTrue(page.getBoolean("complete"));
     }
 }

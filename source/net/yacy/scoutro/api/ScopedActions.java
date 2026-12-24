@@ -46,6 +46,8 @@ import net.yacy.scoutro.agents.CrawlRecord;
  * collection; "collection:" in the query is refused</li>
  * <li>evidence / lookup / index status: Solr filter on the scope; documents
  * outside the scope do not exist for the agent</li>
+ * <li>job and provider search: exactly one collection of the scope per call
+ * ({@link PortalSearch})</li>
  * <li>crawls: collection in scope, allowed domain, depth and page limits,
  * parallelism, no wide crawls, no crawl on a host another crawl is busy
  * with; agents see and stop only crawls they started</li>
@@ -65,6 +67,7 @@ class ScopedActions {
     private final ScoutroActions actions;
     private final AgentStore store;
     private final java.util.function.Supplier<net.yacy.scoutro.knowledge.KgRuntime> knowledge;
+    private final PortalSearch portal;
 
     ScopedActions(final ScoutroActions actions, final AgentStore store) {
         this(actions, store, net.yacy.scoutro.knowledge.KgRuntime::current);
@@ -73,9 +76,16 @@ class ScopedActions {
     /** @param knowledge the running knowledge graph (replaceable in tests) */
     ScopedActions(final ScoutroActions actions, final AgentStore store,
             final java.util.function.Supplier<net.yacy.scoutro.knowledge.KgRuntime> knowledge) {
+        this(actions, store, knowledge, new PortalSearch(knowledge));
+    }
+
+    /** @param portal the job and provider search (replaceable in tests) */
+    ScopedActions(final ScoutroActions actions, final AgentStore store,
+            final java.util.function.Supplier<net.yacy.scoutro.knowledge.KgRuntime> knowledge, final PortalSearch portal) {
         this.actions = actions;
         this.store = store;
         this.knowledge = knowledge;
+        this.portal = portal;
     }
 
     AgentApi.Response execute(final String action, final String id, final AgentApi.Call call)
@@ -108,7 +118,7 @@ class ScopedActions {
             case "kg.read":
             case "kg.export": {
                 final List<String> kg = call.request.path.subList(1, call.request.path.size());
-                final boolean exportPath = !kg.isEmpty() && ("export".equals(kg.get(0)) || "changes".equals(kg.get(0)));
+                final boolean exportPath = !kg.isEmpty() && KnowledgeRead.export(kg.get(0));
                 if (exportPath != "kg.export".equals(action)) {
                     throw new ApiException(404, "not_found", "Unknown action '" + action + "' for this path.");
                 }
@@ -121,6 +131,12 @@ class ScopedActions {
                 return ok(networkSearch(q));
             case "index.evidence":
                 return ok(this.actions.indexEvidence(q, filterCollections(agent, q.get("collection"))));
+            case "index.document":
+                return ok(this.actions.indexDocument(q, filterCollections(agent, q.get("collection"))));
+            case "jobs.search":
+                return ok(this.portal.jobs(q, filterCollections(agent, q.get("collection"))));
+            case "providers.search":
+                return ok(this.portal.providers(q, filterCollections(agent, q.get("collection"))));
             case "index.browse":
                 return ok(IndexBrowse.current().browse(q, filterCollections(agent, q.get("collection"))));
 

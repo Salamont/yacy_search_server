@@ -279,9 +279,11 @@ final class AgentApi {
             case "kg":
                 // the read routes and export/changes; status and control stay administrator routes
                 if (n < 2 || !KnowledgeRead.known(p.subList(1, n))) return notFound();
-                final String kg = "export".equals(p.get(1)) || "changes".equals(p.get(1)) ? "kg.export" : "kg.read";
+                final String kg = KnowledgeRead.export(p.get(1)) ? "kg.export" : "kg.read";
                 return "GET".equals(method) ? ok(kg) : method(method, "GET");
             case "search":
+                if (n == 2 && "jobs".equals(p.get(1))) return "GET".equals(method) ? ok("jobs.search") : method(method, "GET");
+                if (n == 2 && "providers".equals(p.get(1))) return "GET".equals(method) ? ok("providers.search") : method(method, "GET");
                 if (n != 1) return notFound();
                 return "GET".equals(method) ? ok("search") : method(method, "GET");
             case "system":
@@ -297,6 +299,7 @@ final class AgentApi {
                 if (n == 2 && "metrics".equals(p.get(1))) return "GET".equals(method) ? ok("index.metrics") : method(method, "GET");
                 if (n == 2 && "lookup".equals(p.get(1))) return "GET".equals(method) ? ok("index.lookup") : method(method, "GET");
                 if (n == 2 && "evidence".equals(p.get(1))) return "GET".equals(method) ? ok("index.evidence") : method(method, "GET");
+                if (n == 2 && "document".equals(p.get(1))) return "GET".equals(method) ? ok("index.document") : method(method, "GET");
                 return notFound();
             case "crawls":
                 if (n == 1) {

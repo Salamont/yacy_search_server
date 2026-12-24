@@ -351,6 +351,8 @@ public final class ServiceSearch {
         public long servicePages;
         /** the keys of all providers found (each once: "e|" and a graph ID, or "h|" and a host), not only of those shown */
         public List<String> keys = Collections.emptyList();
+        /** the pages of the providers shown could not be read in full; what the search knows of them is there */
+        public boolean evidenceFailed;
         /** every provider found with its relation to the place, in the order of the answer ({@link #providers} are its first) */
         List<Provider> everyone = Collections.emptyList();
 
@@ -449,6 +451,21 @@ public final class ServiceSearch {
      */
     static Result run(final ToolContext context, final Plan plan, final List<RagRetriever.Scored> known, final LongSupplier clock,
             final long budget) {
+        return run(context, plan, known, clock, budget, null);
+    }
+
+    /**
+     * One page of the whole list instead of the few providers of an answer, for the agent action {@code providers.search}: the
+     * same search and count; {@link Result#providers} are those from {@code offset} in the order of the answer, at most
+     * {@code limit}, each with its evidence. Every page runs the search again.
+     */
+    public static Result page(final ToolContext context, final Plan plan, final int offset, final int limit) {
+        return run(context, plan, null, System::currentTimeMillis, MAX_MILLIS, new int[] {offset, limit});
+    }
+
+    /** @param window {offset, limit} of the whole list in the order of the answer, or null for the providers of an answer */
+    static Result run(final ToolContext context, final Plan plan, final List<RagRetriever.Scored> known, final LongSupplier clock,
+            final long budget, final int[] window) {
         final long start = clock.getAsLong();
         final Map<String, Provider> providers = new LinkedHashMap<>();
         final Map<String, String> byHost = new LinkedHashMap<>(); // host -> provider key
@@ -823,19 +840,22 @@ public final class ServiceSearch {
             for (final String k : new String[] {AT_PLACE, SERVES_PLACE, UNDECIDED_PLACE, MENTIONS_PLACE, NO_PLACE}) perPlace.put(k, 0);
             for (final Provider p : all) perPlace.merge(p.place, 1, Integer::sum);
         }
-        final List<Provider> shown = new ArrayList<>(all.subList(0, Math.min(MAX_SHOWN, all.size())));
+        final List<Provider> shown = new ArrayList<>(window == null ? all.subList(0, Math.min(MAX_SHOWN, all.size()))
+                : all.subList(Math.min(window[0], all.size()), Math.min(window[0] + window[1], all.size())));
         phases.put("selection", (System.nanoTime() - mark) / 1_000_000L);
         mark = System.nanoTime();
         // 5. the evidence of the providers shown, and only of them
+        boolean evidenceFailed = false;
         try {
             evidence(context, viewer, plan, shown, serviceWords, direct);
         } catch (final Exception e) {
-            // the count stands; a provider shown keeps what the search knows of it
+            evidenceFailed = true; // the count stands; a provider shown keeps what the search knows of it
         }
         phases.put("evidence", (System.nanoTime() - mark) / 1_000_000L);
         final Result result = new Result(plan, shown, all.size(), perPlace, searched, gaps, timedOut, clock.getAsLong() - start);
         result.phases = Collections.unmodifiableMap(phases);
         result.servicePages = servicePages;
+        result.evidenceFailed = evidenceFailed;
         result.placeGaps = Collections.unmodifiableList(placeGaps);
         result.placeUnread = open[0];
         result.placePartly = open[1];
