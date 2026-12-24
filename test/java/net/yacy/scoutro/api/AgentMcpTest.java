@@ -265,6 +265,8 @@ public class AgentMcpTest {
     @Test
     public void everyCatalogToolIsRoutableToItsGrant() throws Exception {
         Assert.assertTrue(AgentMcp.catalog().size() > 20);
+        // the chat with sessions is an agent action without a tool (docs/SCOUTRO_CHAT_SESSIONS.md)
+        Assert.assertTrue(AgentMcp.catalog().stream().noneMatch(t -> t.path.get(0).equals("chat")));
         final LinkedHashSet<String> names = new LinkedHashSet<>();
         for (final AgentMcp.Tool tool : AgentMcp.catalog()) {
             Assert.assertTrue(tool.name, names.add(tool.name) && tool.name.matches("[A-Za-z0-9_.-]{1,128}"));

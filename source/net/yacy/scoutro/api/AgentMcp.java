@@ -491,6 +491,10 @@ final class AgentMcp {
                     final JSONObject action = actions.getJSONObject(i);
                     final JSONObject access = action.optJSONObject("agent");
                     final JSONObject http = access == null ? null : access.optJSONObject("http");
+                    // no tool by design, e.g. the chat with sessions
+                    if (action.isNull("mcpTool")) {
+                        continue;
+                    }
                     // fail closed: an action without the flag counts as mutating
                     if (!action.optBoolean("mutating", true) && http != null && "GET".equals(http.optString("method"))
                             && (access.optBoolean("grantable") || access.has("delegatesTo"))) {

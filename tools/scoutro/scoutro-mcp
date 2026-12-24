@@ -71,7 +71,8 @@ class Adapter:
             access = action.get('agent', {})
             grant = access.get('grant', action['name'])
             delegates = access.get('delegatesTo', [])
-            if (action.get('mutating') or access.get('http', {}).get('method') != 'GET'
+            if ('mcpTool' not in action  # no tool by design, e.g. the chat with sessions
+                    or action.get('mutating') or access.get('http', {}).get('method') != 'GET'
                     or not ((access.get('grantable') and grant in granted) or (delegates and granted.intersection(delegates)))):
                 continue
             properties, required = {}, []

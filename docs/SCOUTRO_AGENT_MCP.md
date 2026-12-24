@@ -28,7 +28,8 @@ The list is computed for each request: the read-only `GET` actions of `actions.j
 order of the catalog. Text and arguments of a tool are those of the agent operation (`agent.tool` in `actions.json`), for
 example with the `collection` filter of `scoutro_search`. A new catalogued read action with a grant becomes a tool without a
 change to the MCP code. Actions that change something (`crawl.start`, `crawl.stop`, `config.set`) are never tools, even for an
-agent that holds their grant.
+agent that holds their grant. An action without an `mcpTool` in the catalog, such as the chat with sessions
+(`chat.use`), is no tool either.
 
 - A call runs as the agent request it stands for: same grant, collection scope, limits, ownership and activity log entry.
 - Every message counts as one request of the agent's limit per minute, a tool call too (the stdio adapter needs two).
